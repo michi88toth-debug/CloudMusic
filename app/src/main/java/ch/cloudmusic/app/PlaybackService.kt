@@ -247,15 +247,26 @@ class LibraryScanService : Service() {
         jobScope.launch {
             val prefs = getSharedPreferences(prefsName, MODE_PRIVATE)
             prefs.edit().putBoolean("running", true).putBoolean("finished", false)
-                .putString("status", "Bibliothek wird durchsucht …").putInt("count", 0).putInt("total", 0).apply()
+                .putString("status", "Gesamtzahl der Titel wird ermittelt …").putInt("count", 0).putInt("total", 0).putBoolean("counting", true).apply()
             try {
-                val tracks = OneDriveClient(this@LibraryScanService).loadTracks(folderId, folderName) { count, total ->
-                    prefs.edit().putInt("count", count).putInt("total", total)
-                        .putString("status", "$count von $total Titeln gefunden …").apply()
-                    if (count == 0 || count % 25 == 0) {
-                        getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID, makeNotification("$count von $total Titeln gefunden …"))
+                val tracks = OneDriveClient(this@LibraryScanService).loadTracks(
+                    folderId,
+                    folderName,
+                    onCounting = { count ->
+                        prefs.edit().putInt("count", count).putInt("total", 0).putBoolean("counting", true)
+                            .putString("status", "$count Titel gefunden – Gesamtzahl wird ermittelt …").apply()
+                        if (count == 1 || count % 25 == 0) {
+                            getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID, makeNotification("$count Titel gefunden – zähle weiter …"))
+                        }
+                    },
+                    onProgress = { count, total ->
+                        prefs.edit().putInt("count", count).putInt("total", total).putBoolean("counting", false)
+                            .putString("status", "$count von $total Titeln gefunden …").apply()
+                        if (count == 0 || count % 25 == 0) {
+                            getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID, makeNotification("$count von $total Titeln gefunden …"))
+                        }
                     }
-                }
+                )
                 // Never replace a working library with an empty result caused by selecting
                 // the wrong OneDrive folder or by a temporary listing problem.
                 if (tracks.isEmpty()) {
