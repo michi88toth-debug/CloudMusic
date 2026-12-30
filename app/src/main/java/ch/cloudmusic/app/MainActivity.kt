@@ -1671,7 +1671,7 @@ fun PlayerScreen() {
                                 }
                                 if (audiobookBusy) {
                                     val p = ctx.getSharedPreferences("cm_audiobook_scan", 0)
-                                    Text(p.getInt("count", 0).toString() + " Hörbuchtitel gefunden", color = Color.LightGray)
+                                    ScanCountText(preferencesName = "cm_audiobook_scan", suffix = " Hörbuchtitel gefunden", color = Color.LightGray)
                                 }
                             }
                             val visibleOffline = offlineCollections.filter { if (audiobookMode) it.kind == "audiobook" else it.kind == "music_album" || it.kind == "music_playlist" || it.kind == "music_folder" }
@@ -1809,7 +1809,7 @@ fun PlayerScreen() {
                                     Column(Modifier.fillMaxWidth().padding(14.dp)) {
                                         Text("OneDrive-Scan läuft …", color = Color.White)
                                         LinearProgressIndicator(Modifier.fillMaxWidth(), color = Color(0xFF1ED760))
-                                        Text(prefs.getInt("count", 0).toString() + " Titel gefunden", color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
+                                        ScanCountText(preferencesName = if (audiobookMode) "cm_audiobook_scan" else "cm_scan", suffix = " Titel gefunden", color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
                                     }
                                 }
                             }
@@ -2355,4 +2355,27 @@ fun CrashReportScreen(crashText: String, onClose: () -> Unit) {
             }
         }
     }
+}
+
+
+@Composable
+private fun ScanCountText(
+    preferencesName: String,
+    suffix: String,
+    color: Color,
+    style: androidx.compose.ui.text.TextStyle = MaterialTheme.typography.bodySmall
+) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    var count by remember(preferencesName) {
+        mutableIntStateOf(context.getSharedPreferences(preferencesName, 0).getInt("count", 0))
+    }
+    LaunchedEffect(preferencesName) {
+        val preferences = context.getSharedPreferences(preferencesName, 0)
+        while (true) {
+            val latestCount = preferences.getInt("count", 0)
+            if (latestCount != count) count = latestCount
+            delay(750)
+        }
+    }
+    Text(count.toString() + suffix, color = color, style = style)
 }
