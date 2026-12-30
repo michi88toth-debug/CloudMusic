@@ -131,6 +131,7 @@ class ArtworkManager(context: Context) {
         val artists = LinkedHashSet<String>()
         val albums = LinkedHashSet<Pair<String, String>>()
         val trackTitlesByAlbum = LinkedHashMap<Pair<String, String>, LinkedHashSet<String>>()
+        val albumFolderNamesByAlbum = LinkedHashMap<Pair<String, String>, LinkedHashSet<String>>()
         tracks.forEach { track ->
             val artist = artistOf(track)
             val album = albumOf(track)
@@ -140,6 +141,10 @@ class ArtworkManager(context: Context) {
                 albums.add(albumKey)
                 val rawTitle = track.title.ifBlank { track.name.substringAfterLast('/').substringBeforeLast('.') }.trim()
                 if (rawTitle.isNotBlank() && rawTitle.any(Char::isLetter)) trackTitlesByAlbum.getOrPut(albumKey) { LinkedHashSet() }.add(rawTitle)
+                val folderAlbum = musicFolders(track).lastOrNull().orEmpty().trim()
+                if (folderAlbum.isNotBlank() && normal(folderAlbum) != normal(album)) {
+                    albumFolderNamesByAlbum.getOrPut(albumKey) { LinkedHashSet() }.add(folderAlbum)
+                }
             }
         }
         val total = artists.size + albums.size
@@ -177,7 +182,11 @@ class ArtworkManager(context: Context) {
                 if (cached && !forceRefresh && !dateMissing) {
                     skipped++
                 } else {
-                    val metadata = searchAlbumMetadata(artist, album, trackTitlesByAlbum[artist to album].orEmpty().toList())
+                    val metadata = searchAlbumMetadata(
+                        artist, album,
+                        trackTitlesByAlbum[artist to album].orEmpty().toList(),
+                        albumFolderNamesByAlbum[artist to album].orEmpty().toList()
+                    )
                     metadata.second?.let { date ->
                         releaseDates[key(artist + "|||" + album)] = date
                         releaseDatesChanged = true
@@ -272,11 +281,13 @@ class ArtworkManager(context: Context) {
         return null
     }
 
-    private fun searchAlbumMetadata(artist: String, album: String, trackTitles: List<String>): Pair<String?, String?> {
+    private fun searchAlbumMetadata(
+        artist: String, album: String, trackTitles: List<String>, folderAlbumNames: List<String>
+    ): Pair<String?, String?> {
         // Keep the user's original names for storage/display, but search with
         // several normalized variants so years and edition labels don't block matches.
         val artists = artistSearchVariants(artistSearchName(artist))
-        val albums = albumSearchVariants(artist, album)
+        val albums = albumSearchVariants(artist, album, folderAlbumNames)
         val queries = buildList {
             // Search a balanced set of artist/album combinations first.
             artists.take(4).forEach { a ->
@@ -698,7 +709,7 @@ class ArtworkManager(context: Context) {
                 BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
                 if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return false
                 var sample = 1
-                while (maxOf(bounds.outWidth, bounds.outHeight) / sample > 1536) sample *= 2
+                while (maxOf(bounds.outWidth, bounds.outHeight) / sample > 2048) sample *= 2
                 val options = BitmapFactory.Options().apply {
                     inSampleSize = sample
                     inPreferredConfig = Bitmap.Config.ARGB_8888
@@ -706,7 +717,7 @@ class ArtworkManager(context: Context) {
                 decoded = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options) ?: return false
                 val source = decoded!!
                 val maxSide = maxOf(source.width, source.height)
-                val scale = minOf(1f, 768f / maxSide.toFloat())
+                val scale = minOf(1f, 1200f / maxSide.toFloat())
                 val targetWidth = (source.width * scale).toInt().coerceAtLeast(1)
                 val targetHeight = (source.height * scale).toInt().coerceAtLeast(1)
                 scaled = if (targetWidth == source.width && targetHeight == source.height) source
@@ -714,7 +725,7 @@ class ArtworkManager(context: Context) {
                 target.parentFile?.mkdirs()
                 temp.outputStream().use { out ->
                     @Suppress("DEPRECATION")
-                    scaled!!.compress(Bitmap.CompressFormat.WEBP, 90, out)
+                    scaled!!.compress(Bitmap.CompressFormat.WEBP, 92, out)
                 }
                 if (temp.length() <= 0L) return false
                 // Replace only after a complete, valid new image is on disk.
@@ -778,9 +789,12 @@ class ArtworkManager(context: Context) {
             .take(12)
     }
 
-    private fun albumSearchVariants(artist: String, album: String): List<String> {
+    private fun albumSearchVariants(artist: String, album: String, folderAlbumNames: List<String> = emptyList()): List<String> {
         val candidates = LinkedHashSet<String>()
         candidates.addAll(searchVariants(album))
+        // Folder labels are independent evidence: embedded tags and folder names often differ
+        // by prefixes, numbering, punctuation, or edition text. Search both, keep display names untouched.
+        folderAlbumNames.forEach { candidates.addAll(searchVariants(it)) }
         val artistNames = (listOf(artist, artistSearchName(artist)) + artistSearchVariants(artist))
             .distinctBy { normal(it) }
         for (name in artistNames) {
@@ -835,7 +849,11 @@ class ArtworkManager(context: Context) {
                 .replace("ö", "oe", ignoreCase = true)
                 .replace("ü", "ue", ignoreCase = true)
                 .replace("ß", "ss", ignoreCase = true)
-            listOf(spacedPunctuation, compactPunctuation, transliterated).forEach {
+            val asciiPunctuation = candidate
+                .replace("&", "and", ignoreCase = true)
+                .replace(Regex("[’‘`´]"), "'")
+                .replace(Regex("[‐‑‒–—―]"), "-")
+            listOf(spacedPunctuation, compactPunctuation, transliterated, asciiPunctuation).forEach {
                 if (it.isNotBlank()) variants.add(it)
             }
         }
@@ -848,7 +866,8 @@ class ArtworkManager(context: Context) {
             .replace(Regex("""\s+(?:19|20)\d{2}\s*$"""), " ")
             .replace(Regex("""(?i)\s*[-–—_ ]*\b(?:cd|disc|disk)\s*0*[1-9]\b\s*$"""), " ")
             .replace(Regex("""(?i)\s*[-–—|:]?\s*(?:deluxe(?: edition)?|remaster(?:ed)?|expanded(?: edition)?|anniversary(?: edition)?|special edition|bonus tracks?|collector'?s edition)\s*$"""), " ")
-        val decomposed = java.text.Normalizer.normalize(withoutEditions, java.text.Normalizer.Form.NFD)
+        val compatibility = java.text.Normalizer.normalize(withoutEditions, java.text.Normalizer.Form.NFKC)
+        val decomposed = java.text.Normalizer.normalize(compatibility, java.text.Normalizer.Form.NFD)
         val normalized = decomposed
             .replace(Regex("\\p{M}+"), "")
             .lowercase()
@@ -928,7 +947,7 @@ fun ArtworkImage(file: File, modifier: Modifier, shape: Shape, fallback: String)
                     if (bounds.outWidth <= 0 || bounds.outHeight <= 0) null
                     else {
                         var sample = 1
-                        while (maxOf(bounds.outWidth, bounds.outHeight) / sample > 768) sample *= 2
+                        while (maxOf(bounds.outWidth, bounds.outHeight) / sample > 1024) sample *= 2
                         val options = BitmapFactory.Options().apply {
                             inSampleSize = sample.coerceAtLeast(1)
                             inPreferredConfig = Bitmap.Config.RGB_565
@@ -1287,7 +1306,7 @@ class AudiobookArtworkManager(context: Context) {
                 BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
                 if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return false
                 var sample = 1
-                while (maxOf(bounds.outWidth, bounds.outHeight) / sample > 768) sample *= 2
+                while (maxOf(bounds.outWidth, bounds.outHeight) / sample > 1024) sample *= 2
                 val options = BitmapFactory.Options().apply {
                     inSampleSize = sample
                     inPreferredConfig = Bitmap.Config.RGB_565
@@ -1302,7 +1321,7 @@ class AudiobookArtworkManager(context: Context) {
                 target.parentFile?.mkdirs()
                 temp.outputStream().use { out ->
                     @Suppress("DEPRECATION")
-                    scaled!!.compress(Bitmap.CompressFormat.WEBP, 90, out)
+                    scaled!!.compress(Bitmap.CompressFormat.WEBP, 92, out)
                 }
                 if (temp.length() <= 0L) return false
                 // Replace only after a complete, valid new image is on disk.
