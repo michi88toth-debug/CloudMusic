@@ -368,14 +368,14 @@ class ArtworkManager(context: Context) {
         val queries = buildList {
             artistTerms.forEach { artist ->
                 albumTerms.forEach { album ->
-                    val safeArtist = artist.replace("\\\\", " ").replace("\\"", " ")
-                    val safeAlbum = album.replace("\\\\", " ").replace("\\"", " ")
-                    add("releasegroup:\\\"$safeAlbum\\\" AND artist:\\\"$safeArtist\\\"")
+                    val safeArtist = artist.replace(Regex("""[\\"]"""), " ")
+                    val safeAlbum = album.replace(Regex("""[\\"]"""), " ")
+                    add("releasegroup:\"$safeAlbum\" AND artist:\"$safeArtist\"")
                 }
             }
             albumTerms.take(2).forEach { album ->
-                val safeAlbum = album.replace("\\\\", " ").replace("\\"", " ")
-                add("releasegroup:\\\"$safeAlbum\\\"")
+                val safeAlbum = album.replace(Regex("""[\\"]"""), " ")
+                add("releasegroup:\"$safeAlbum\"")
             }
         }.distinct().take(5)
 
@@ -417,7 +417,6 @@ class ArtworkManager(context: Context) {
         }
         return null
     }
-
     // Build normalized lookup tables once per library snapshot. Folder cards then
     // resolve artwork in O(1), instead of rescanning every artist and album.
     @Volatile private var artistIndexSource: List<String>? = null
