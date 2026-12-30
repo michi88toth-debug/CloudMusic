@@ -353,7 +353,7 @@ class ArtworkManager(context: Context) {
                 if (titleScore < 0.70 || artistScore < 0.48) continue
                 val score = titleScore * 0.72 + artistScore * 0.28
                 val image = item.optString("artworkUrl100")
-                    .replace("100x100bb", "600x600bb")
+                    .replace("100x100bb", "1200x1200bb")
                     .takeIf { it.startsWith("https://") } ?: continue
                 if (score > bestScore) {
                     bestScore = score
@@ -403,7 +403,7 @@ class ArtworkManager(context: Context) {
                     // pages as well; large discographies must not silently stop at page one.
                     var index = 0
                     val pageSize = 100
-                    while (index < 500) {
+                    while (index < 2000) {
                         val page = getJson("https://api.deezer.com/artist/$id/albums?limit=$pageSize&index=$index")
                             ?: break
                         val pageItems = page.optJSONArray("data") ?: break
@@ -637,11 +637,17 @@ class ArtworkManager(context: Context) {
                     inPreferredConfig = Bitmap.Config.ARGB_8888
                 }
                 decoded = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options) ?: return false
-                scaled = Bitmap.createScaledBitmap(decoded!!, 512, 512, true)
+                val source = decoded!!
+                val maxSide = maxOf(source.width, source.height)
+                val scale = minOf(1f, 512f / maxSide.toFloat())
+                val targetWidth = (source.width * scale).toInt().coerceAtLeast(1)
+                val targetHeight = (source.height * scale).toInt().coerceAtLeast(1)
+                scaled = if (targetWidth == source.width && targetHeight == source.height) source
+                    else Bitmap.createScaledBitmap(source, targetWidth, targetHeight, true)
                 target.parentFile?.mkdirs()
                 temp.outputStream().use { out ->
                     @Suppress("DEPRECATION")
-                    scaled!!.compress(Bitmap.CompressFormat.WEBP, 90, out)
+                    scaled!!.compress(Bitmap.CompressFormat.WEBP, 86, out)
                 }
                 if (temp.length() <= 0L) return false
                 // Replace only after a complete, valid new image is on disk.
