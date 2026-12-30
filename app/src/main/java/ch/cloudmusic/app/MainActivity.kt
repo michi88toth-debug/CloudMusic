@@ -91,7 +91,7 @@ import org.json.JSONArray
 data class AudiobookResume(val bookKey: String, val trackId: String, val volumeKey: String, val positionMs: Long, val updatedAt: Long)
 
 class MainActivity : ComponentActivity() {
-    var resumeVersion by mutableIntStateOf(0)
+    var resumeVersion by mutableStateOf(0)
         private set
 
     override fun onResume() {
@@ -205,7 +205,7 @@ fun PlayerScreen() {
     var playerDurationMs by remember { mutableLongStateOf(0L) }
     var isPlaying by remember { mutableStateOf(false) }
     var shuffleEnabled by remember { mutableStateOf(false) }
-    var repeatMode by remember { mutableIntStateOf(0) }
+    var repeatMode by remember { mutableStateOf(0) }
     var selectedArtist by remember { mutableStateOf<String?>(null) }
     var selectedArtistAlbum by remember { mutableStateOf<String?>(null) }
     var selectedMusicFolder by remember { mutableStateOf<String?>(null) }
@@ -221,7 +221,7 @@ fun PlayerScreen() {
     var favoriteAudiobooks by remember { mutableStateOf(ctx.getSharedPreferences("cm_audiobooks", 0).getStringSet("favorite_books", emptySet()).orEmpty()) }
     var recentTracks by remember { mutableStateOf(ctx.getSharedPreferences("cm_settings", 0).getStringSet("recent_tracks", emptySet()).orEmpty().toList()) }
     var recentArtists by remember { mutableStateOf(runCatching { val a = JSONArray(ctx.getSharedPreferences("cm_settings", 0).getString("recent_artists", "[]")); (0 until a.length()).map { a.getString(it) } }.getOrDefault(emptyList())) }
-    var homeTab by remember { mutableIntStateOf(0) }
+    var homeTab by remember { mutableStateOf(0) }
     LaunchedEffect(activityResumeVersion, homeTab) {
         folderRowState.scrollToItem(0)
         playlistRowState.scrollToItem(0)
@@ -244,9 +244,9 @@ fun PlayerScreen() {
     var menuExpanded by remember { mutableStateOf(false) }
     var showSleepTimer by remember { mutableStateOf(false) }
     var showRepeatOptions by remember { mutableStateOf(false) }
-    var sleepMinutes by remember { mutableIntStateOf(30) }
+    var sleepMinutes by remember { mutableStateOf(30) }
     var sleepRemainingMs by remember { mutableLongStateOf(0L) }
-    var rewindMinutes by remember { mutableIntStateOf(5) }
+    var rewindMinutes by remember { mutableStateOf(5) }
     var showResumePrompt by remember { mutableStateOf(false) }
     var selectedAudiobookAlbum by remember { mutableStateOf<String?>(null) }
     var selectedAudiobookVolume by remember { mutableStateOf<String?>(null) }
@@ -2368,8 +2368,8 @@ private fun ScanProgressIndicator(
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val preferences = remember(preferencesName) { context.getSharedPreferences(preferencesName, 0) }
-    var count by remember(preferencesName) { mutableIntStateOf(preferences.getInt("count", 0)) }
-    var total by remember(preferencesName) { mutableIntStateOf(preferences.getInt("total", 0)) }
+    var count by remember(preferencesName) { mutableStateOf(preferences.getInt("count", 0)) }
+    var total by remember(preferencesName) { mutableStateOf(preferences.getInt("total", 0)) }
 
     LaunchedEffect(preferencesName) {
         while (true) {
