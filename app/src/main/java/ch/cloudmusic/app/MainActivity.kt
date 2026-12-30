@@ -624,10 +624,12 @@ fun PlayerScreen() {
             .dropWhile { it.equals("Sound", true) }
 
     fun artistOf(track: CloudTrack): String {
+        track.artist.trim().takeIf { it.isNotBlank() }?.let { return it }
         val parts = musicFolders(track)
         return if (parts.size >= 2) parts[parts.size - 2] else parts.firstOrNull() ?: "Unbekannter Interpret"
     }
-    fun albumOf(track: CloudTrack): String = musicFolders(track).lastOrNull().orEmpty()
+    fun albumOf(track: CloudTrack): String =
+        track.album.trim().takeIf { it.isNotBlank() } ?: musicFolders(track).lastOrNull().orEmpty()
     // Build reusable library indexes away from the UI thread. The home screen
     // and playlist artwork must not repeatedly scan the complete library.
     data class MusicIndex(
