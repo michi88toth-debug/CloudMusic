@@ -272,13 +272,16 @@ class ArtworkManager(context: Context) {
         val artists = artistSearchVariants(artistSearchName(artist))
         val albums = albumSearchVariants(artist, album)
         val queries = buildList {
-            artists.forEach { a ->
-                albums.forEach { b ->
+            // Search a balanced set of artist/album combinations first.
+            artists.take(4).forEach { a ->
+                albums.take(4).forEach { b ->
                     add("artist:\"$a\" album:\"$b\"")
                     add("$a $b")
                 }
             }
-            albums.forEach { b ->
+            // Keep album-only queries in the request set; these recover releases
+            // whose catalogue artist credit differs from the OneDrive folder.
+            albums.take(8).forEach { b ->
                 add("album:\"$b\"")
                 add(b)
             }
