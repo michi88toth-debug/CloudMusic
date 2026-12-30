@@ -276,6 +276,12 @@ class LibraryScanService : Service() {
                         writer.write(JSONObject.quote(track.name))
                         writer.write(",\"url\":")
                         writer.write(JSONObject.quote(track.streamUrl))
+                        writer.write(",\"artist\":")
+                        writer.write(JSONObject.quote(track.artist ?: ""))
+                        writer.write(",\"album\":")
+                        writer.write(JSONObject.quote(track.album ?: ""))
+                        writer.write(",\"title\":")
+                        writer.write(JSONObject.quote(track.title ?: ""))
                         writer.write("}")
                     }
                     writer.write("]")
