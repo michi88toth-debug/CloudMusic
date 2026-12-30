@@ -524,7 +524,7 @@ class ArtworkManager(context: Context) {
                     val group = release.optJSONObject("release-group") ?: continue
                     val id = group.optString("id").takeIf { it.isNotBlank() } ?: continue
                     val title = group.optString("title").ifBlank { release.optString("title") }
-                    val credits = group.optJSONArray("artist-credit") ?: release.optJSONArray("artist-credit")
+                    val credits = group.optJSONArray("artist-credit") ?: release.optJSONArray("artist-credit") ?: recording.optJSONArray("artist-credit")
                     val names = buildList {
                         if (credits != null) for (k in 0 until credits.length()) {
                             val credit = credits.optJSONObject(k) ?: continue
