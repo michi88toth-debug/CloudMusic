@@ -304,7 +304,8 @@ class ArtworkManager(context: Context) {
                 if (titleScore < 0.62 || artistScore < 0.60) continue
 
                 val score = titleScore * 0.68 + artistScore * 0.32
-                val image = item.optString("cover_big").takeIf { it.startsWith("https://") }
+                val image = item.optString("cover_xl").takeIf { it.startsWith("https://") }
+                    ?: item.optString("cover_big").takeIf { it.startsWith("https://") }
                     ?: item.optString("cover_medium").takeIf { it.startsWith("https://") }
                     ?: item.optString("cover_small").takeIf { it.startsWith("https://") }
                 val date = item.optString("release_date")
@@ -352,7 +353,69 @@ class ArtworkManager(context: Context) {
                 }
             }
         }
+        // MusicBrainz + Cover Art Archive are an additional catalogue path for
+        // albums missing from Deezer and iTunes, especially older and niche releases.
+        if (bestImage == null) {
+            val archiveImage = searchMusicBrainzCover(artists, albums)
+            if (archiveImage != null) bestImage = archiveImage
+        }
         return bestImage to bestDate
+    }
+
+    private fun searchMusicBrainzCover(artists: List<String>, albums: List<String>): String? {
+        val artistTerms = artists.filter { it.isNotBlank() }.take(3)
+        val albumTerms = albums.filter { it.isNotBlank() }.take(4)
+        val queries = buildList {
+            artistTerms.forEach { artist ->
+                albumTerms.forEach { album ->
+                    val safeArtist = artist.replace("\\\\", " ").replace("\\"", " ")
+                    val safeAlbum = album.replace("\\\\", " ").replace("\\"", " ")
+                    add("releasegroup:\\\"$safeAlbum\\\" AND artist:\\\"$safeArtist\\\"")
+                }
+            }
+            albumTerms.take(2).forEach { album ->
+                val safeAlbum = album.replace("\\\\", " ").replace("\\"", " ")
+                add("releasegroup:\\\"$safeAlbum\\\"")
+            }
+        }.distinct().take(5)
+
+        for (query in queries) {
+            val json = getJson(
+                "https://musicbrainz.org/ws/2/release-group/?query=" + enc(query) +
+                    "&fmt=json&limit=12"
+            ) ?: continue
+            val groups = json.optJSONArray("release-groups") ?: continue
+            var bestId: String? = null
+            var bestScore = 0.0
+            for (i in 0 until groups.length()) {
+                val item = groups.optJSONObject(i) ?: continue
+                val id = item.optString("id").takeIf { it.isNotBlank() } ?: continue
+                val title = item.optString("title")
+                val titleScore = albumTerms.maxOfOrNull { matchScore(title, it) } ?: 0.0
+                val credits = item.optJSONArray("artist-credit")
+                val creditedArtists = buildList {
+                    if (credits != null) for (j in 0 until credits.length()) {
+                        val credit = credits.optJSONObject(j) ?: continue
+                        credit.optString("name").takeIf { it.isNotBlank() }?.let { add(it) }
+                        credit.optJSONObject("artist")?.optString("name")
+                            ?.takeIf { it.isNotBlank() }?.let { add(it) }
+                    }
+                }
+                val artistScore = if (artistTerms.isEmpty()) 0.0 else
+                    creditedArtists.maxOfOrNull { found ->
+                        artistTerms.maxOfOrNull { wanted -> matchScore(found, wanted) } ?: 0.0
+                    } ?: 0.0
+                if (titleScore < 0.72 || (artistTerms.isNotEmpty() && artistScore < 0.62)) continue
+                val score = titleScore * 0.68 + artistScore * 0.32
+                if (score > bestScore) {
+                    bestScore = score
+                    bestId = id
+                }
+            }
+            val id = bestId ?: continue
+            return "https://coverartarchive.org/release-group/$id/front-500"
+        }
+        return null
     }
 
     // Build normalized lookup tables once per library snapshot. Folder cards then
