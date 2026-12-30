@@ -520,6 +520,10 @@ fun PlayerScreen() {
                 } else {
                     metadata.title?.toString()?.takeIf { it.isNotBlank() }?.let { current = it }
                 }
+                // Update immediately on item changes, seeks and timeline changes;
+                // the ticker below then keeps the visible slider moving smoothly.
+                playerPositionMs = active.currentPosition.coerceAtLeast(0L)
+                playerDurationMs = active.duration.takeIf { it > 0L } ?: 0L
             }
             val listener = object : Player.Listener {
                 override fun onIsPlayingChanged(playing: Boolean) { isPlaying = playing }
@@ -544,18 +548,20 @@ fun PlayerScreen() {
         }
     }
 
-    // Position is only refreshed while the expanded player is visible. The
-    // library itself therefore stays idle between user interactions.
-    LaunchedEffect(controller, audiobookController, audiobookMode, showExpandedPlayer) {
-        if (!showExpandedPlayer) return@LaunchedEffect
+    // Keep playback position current during playback, even while the expanded
+    // player is closed. When paused, poll only while the expanded player is open.
+    LaunchedEffect(controller, audiobookController, audiobookMode, showExpandedPlayer, isPlaying) {
+        if (!showExpandedPlayer && !isPlaying) return@LaunchedEffect
         while (true) {
             val active = if (audiobookMode) audiobookController else controller
-            playerPositionMs = active?.currentPosition?.coerceAtLeast(0L) ?: 0L
-            playerDurationMs = active?.duration?.takeIf { it > 0L } ?: 0L
+            if (active != null) {
+                playerPositionMs = active.currentPosition.coerceAtLeast(0L)
+                playerDurationMs = active.duration.takeIf { it > 0L } ?: 0L
+            }
             val sleepPrefsName = if (audiobookMode) "cm_audiobooks" else "cm_sleep"
             val sleepDeadline = ctx.getSharedPreferences(sleepPrefsName, 0).getLong("sleep_deadline", 0L)
             sleepRemainingMs = (sleepDeadline - System.currentTimeMillis()).coerceAtLeast(0L)
-            delay(500)
+            delay(250)
         }
     }
 
