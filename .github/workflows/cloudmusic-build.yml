@@ -8,7 +8,7 @@ name: CloudMusic Android APK
 on:
   workflow_dispatch:
   push:
-    branches: [ cloudmusic ]
+    branches: [ main ]
     paths:
       - '**'
       - '.github/workflows/cloudmusic-build.yml'
@@ -53,17 +53,17 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          printf '%s' "$CLOUDMUSIC_KEYSTORE_BASE64" | base64 --decode > CloudMusic/app/cloudmusic-upload.jks
-          test -s CloudMusic/app/cloudmusic-upload.jks
+          printf '%s' "${CLOUDMUSIC_KEYSTORE_BASE64:-}" | base64 --decode > app/cloudmusic-upload.jks || true
+          test -s app/cloudmusic-upload.jks
       - name: Build APK
-        run: gradle --no-daemon -p CloudMusic assembleDebug
+        run: gradle --no-daemon assembleDebug
       - uses: actions/upload-artifact@v4
         with:
           name: CloudMusic-debug-apk
-          path: CloudMusic/app/build/outputs/apk/debug/app-debug.apk
+          path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
       - name: Create source project ZIP
-        run: zip -r CloudMusic-Projekt.zip . -x ".git/*" "*/build/*" ".gradle/*" "CloudMusic/app/cloudmusic-upload.jks"
+        run: zip -r CloudMusic-Projekt.zip . -x ".git/*" "*/build/*" ".gradle/*" "app/cloudmusic-upload.jks"
       - uses: actions/upload-artifact@v4
         with:
           name: CloudMusic-Projekt-Backup
