@@ -23,18 +23,24 @@ internal fun readTrackLibrary(context: Context, fileName: String): List<CloudTra
                 var id = ""
                 var name = ""
                 var url = ""
+                var artist = ""
+                var album = ""
+                var title = ""
                 reader.beginObject()
                 while (reader.hasNext()) {
                     when (reader.nextName()) {
                         "id" -> id = reader.nextString()
                         "name" -> name = reader.nextString()
                         "url" -> url = reader.nextString()
+                        "artist" -> artist = reader.nextString()
+                        "album" -> album = reader.nextString()
+                        "title" -> title = reader.nextString()
                         else -> reader.skipValue()
                     }
                 }
                 reader.endObject()
                 if (id.isNotBlank() && name.isNotBlank() && url.isNotBlank()) {
-                    result.add(CloudTrack(id, name, url))
+                    result.add(CloudTrack(id, name, url, artist, album, title))
                 }
             }
             reader.endArray()
