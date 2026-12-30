@@ -253,6 +253,23 @@ class ArtworkManager(context: Context) {
             if (bestImage != null) return bestImage
         }
 
+        // TheAudioDB adds a separate community catalogue for artist artwork.
+        // Its free public key is suitable for direct APK testing; keep exact artist matching.
+        val audioDbArtist = candidates.firstOrNull()
+        if (!audioDbArtist.isNullOrBlank()) {
+            val json = getJson("https://www.theaudiodb.com/api/v1/json/123/search.php?s=" + enc(audioDbArtist))
+            val results = json?.optJSONArray("artists")
+            if (results != null) {
+                for (i in 0 until results.length()) {
+                    val item = results.optJSONObject(i) ?: continue
+                    if (candidates.maxOfOrNull { matchScore(item.optString("strArtist"), it) } ?: 0.0 < 0.82) continue
+                    val image = item.optString("strArtistThumb").takeIf { it.startsWith("https://") }
+                        ?: item.optString("strArtistFanart").takeIf { it.startsWith("https://") }
+                    if (image != null) return image
+                }
+            }
+        }
+
         // Search German Wikipedia first, then English. Only exact title/alias
         // matches are accepted, preventing a vaguely similar result being used.
         for (wiki in listOf("https://de.wikipedia.org", "https://en.wikipedia.org")) {
@@ -383,6 +400,16 @@ class ArtworkManager(context: Context) {
                 }
             }
         }
+        // TheAudioDB is an independent fallback catalogue. Only accept a result
+        // when both album and artist match strongly; this avoids unrelated covers.
+        if (bestScore < 0.95) {
+            val audioDb = searchTheAudioDbAlbum(artists, albums)
+            if (audioDb != null && audioDb.third > bestScore) {
+                bestImage = audioDb.first
+                bestDate = audioDb.second ?: bestDate
+                bestScore = audioDb.third
+            }
+        }
         // MusicBrainz + Cover Art Archive are an additional catalogue path for
         // albums missing from Deezer and iTunes, especially older and niche releases.
         if (bestImage == null) {
@@ -452,6 +479,36 @@ class ArtworkManager(context: Context) {
                     .takeIf { it.matches(Regex("\\d{4}-\\d{2}-\\d{2}")) }
                 best = cover to date
                 bestScore = titleScore
+            }
+        }
+        return best
+    }
+
+    private fun searchTheAudioDbAlbum(
+        artists: List<String>, albums: List<String>
+    ): Triple<String, String?, Double>? {
+        val artist = artists.firstOrNull()?.takeIf { it.isNotBlank() } ?: return null
+        var best: Triple<String, String?, Double>? = null
+        for (album in albums.take(3)) {
+            val json = getJson(
+                "https://www.theaudiodb.com/api/v1/json/123/searchalbum.php?s=" +
+                    enc(artist) + "&a=" + enc(album)
+            ) ?: continue
+            val results = json.optJSONArray("album") ?: continue
+            for (i in 0 until results.length()) {
+                val item = results.optJSONObject(i) ?: continue
+                val foundAlbum = item.optString("strAlbum")
+                val foundArtist = item.optString("strArtist")
+                val titleScore = albums.maxOfOrNull { matchScore(foundAlbum, it) } ?: 0.0
+                val artistScore = artists.maxOfOrNull { matchScore(foundArtist, it) } ?: 0.0
+                if (titleScore < 0.72 || artistScore < 0.65) continue
+                val image = item.optString("strAlbumThumbHQ").takeIf { it.startsWith("https://") }
+                    ?: item.optString("strAlbumThumb").takeIf { it.startsWith("https://") }
+                    ?: continue
+                val year = item.optString("intYearReleased")
+                val date = year.takeIf { it.matches(Regex("(?:19|20)\\d{2}")) }?.let { "$it-01-01" }
+                val score = titleScore * 0.68 + artistScore * 0.32
+                if (best == null || score > best!!.third) best = Triple(image, date, score)
             }
         }
         return best
