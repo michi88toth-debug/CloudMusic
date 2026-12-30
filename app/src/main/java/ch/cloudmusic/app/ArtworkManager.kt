@@ -282,7 +282,7 @@ class ArtworkManager(context: Context) {
                 add("album:\"$b\"")
                 add(b)
             }
-        }.filter { it.isNotBlank() }.distinct().take(24)
+        }.filter { it.isNotBlank() }.distinct().take(32)
 
         var bestImage: String? = null
         var bestDate: String? = null
@@ -299,7 +299,7 @@ class ArtworkManager(context: Context) {
         }
 
         for (query in queries) {
-            val json = getJson("https://api.deezer.com/search/album?q=" + enc(query)) ?: continue
+            val json = getJson("https://api.deezer.com/search/album?q=" + enc(query) + "&limit=100") ?: continue
             val data = json.optJSONArray("data") ?: continue
             for (i in 0 until data.length()) {
                 val item = data.optJSONObject(i) ?: continue
@@ -337,7 +337,7 @@ class ArtworkManager(context: Context) {
             albums.forEach { add(it) }
         }.distinct().take(24)
         for (term in itunesTerms) {
-            val json = getJson("https://itunes.apple.com/search?term=" + enc(term) + "&entity=album&limit=50&country=CH")
+            val json = getJson("https://itunes.apple.com/search?term=" + enc(term) + "&entity=album&limit=200&country=CH")
                 ?: continue
             val results = json.optJSONArray("results") ?: continue
             for (i in 0 until results.length()) {
@@ -639,7 +639,7 @@ class ArtworkManager(context: Context) {
                 decoded = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options) ?: return false
                 val source = decoded!!
                 val maxSide = maxOf(source.width, source.height)
-                val scale = minOf(1f, 512f / maxSide.toFloat())
+                val scale = minOf(1f, 768f / maxSide.toFloat())
                 val targetWidth = (source.width * scale).toInt().coerceAtLeast(1)
                 val targetHeight = (source.height * scale).toInt().coerceAtLeast(1)
                 scaled = if (targetWidth == source.width && targetHeight == source.height) source
@@ -647,7 +647,7 @@ class ArtworkManager(context: Context) {
                 target.parentFile?.mkdirs()
                 temp.outputStream().use { out ->
                     @Suppress("DEPRECATION")
-                    scaled!!.compress(Bitmap.CompressFormat.WEBP, 86, out)
+                    scaled!!.compress(Bitmap.CompressFormat.WEBP, 90, out)
                 }
                 if (temp.length() <= 0L) return false
                 // Replace only after a complete, valid new image is on disk.
@@ -850,7 +850,7 @@ fun ArtworkImage(file: File, modifier: Modifier, shape: Shape, fallback: String)
                     if (bounds.outWidth <= 0 || bounds.outHeight <= 0) null
                     else {
                         var sample = 1
-                        while (maxOf(bounds.outWidth, bounds.outHeight) / sample > 512) sample *= 2
+                        while (maxOf(bounds.outWidth, bounds.outHeight) / sample > 768) sample *= 2
                         val options = BitmapFactory.Options().apply {
                             inSampleSize = sample.coerceAtLeast(1)
                             inPreferredConfig = Bitmap.Config.RGB_565
@@ -865,7 +865,7 @@ fun ArtworkImage(file: File, modifier: Modifier, shape: Shape, fallback: String)
         ArtworkDiagnostics.recordImage(elapsedMs, cacheHit, file.isFile, file.name)
     }
     val currentBitmap = bitmap
-    Surface(modifier = modifier, shape = RoundedCornerShape(12.dp), color = Color(0xFF294B36)) {
+    Surface(modifier = modifier, shape = shape, color = Color(0xFF294B36)) {
         if (currentBitmap != null) Image(bitmap = currentBitmap, contentDescription = null, contentScale = ContentScale.Crop)
         else Box(contentAlignment = Alignment.Center) {
             Text(fallback, color = Color(0xFF1ED760), style = MaterialTheme.typography.headlineMedium)
@@ -1209,17 +1209,22 @@ class AudiobookArtworkManager(context: Context) {
                 BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
                 if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return false
                 var sample = 1
-                while (maxOf(bounds.outWidth, bounds.outHeight) / sample > 448) sample *= 2
+                while (maxOf(bounds.outWidth, bounds.outHeight) / sample > 768) sample *= 2
                 val options = BitmapFactory.Options().apply {
                     inSampleSize = sample
                     inPreferredConfig = Bitmap.Config.RGB_565
                 }
                 decoded = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options) ?: return false
-                scaled = Bitmap.createScaledBitmap(decoded!!, 112, 112, true)
+                val source = decoded!!
+                val scale = minOf(1f, 768f / maxOf(source.width, source.height).toFloat())
+                val width = (source.width * scale).toInt().coerceAtLeast(1)
+                val height = (source.height * scale).toInt().coerceAtLeast(1)
+                scaled = if (width == source.width && height == source.height) source
+                    else Bitmap.createScaledBitmap(source, width, height, true)
                 target.parentFile?.mkdirs()
                 temp.outputStream().use { out ->
                     @Suppress("DEPRECATION")
-                    scaled!!.compress(Bitmap.CompressFormat.WEBP, 48, out)
+                    scaled!!.compress(Bitmap.CompressFormat.WEBP, 90, out)
                 }
                 if (temp.length() <= 0L) return false
                 // Replace only after a complete, valid new image is on disk.
