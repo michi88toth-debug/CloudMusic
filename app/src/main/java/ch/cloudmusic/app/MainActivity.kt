@@ -1946,7 +1946,7 @@ fun PlayerScreen() {
                                                 if (readyFolderImage != null && readyFolderImage.exists() && readyFolderImage.length() > 0L) {
                                                     ArtworkImage(readyFolderImage, Modifier.size(76.dp), CircleShape, folder.take(1).uppercase())
                                                 } else {
-                                                    Surface(Modifier.size(76.dp), color = Color(0xFF1B2922), shape = CircleShape) {
+                                                    Surface(Modifier.size(76.dp), color = Color(0xFF1B2922), shape = RoundedCornerShape(12.dp)) {
                                                         Box(contentAlignment = androidx.compose.ui.Alignment.Center) {
                                                             Icon(Icons.Default.Folder, contentDescription = "Ordner $folder", tint = Color(0xFF1ED760), modifier = Modifier.size(42.dp))
                                                         }
