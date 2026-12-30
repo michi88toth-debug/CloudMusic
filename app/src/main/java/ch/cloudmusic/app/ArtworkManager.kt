@@ -198,12 +198,7 @@ class ArtworkManager(context: Context) {
         // Strip episode information accidentally included in an artist folder name.
         val baseArtist = artistSearchName(name)
         // Known catalogue aliases plus the original folder name.
-        val aliases = when {
-            normal(baseArtist) in setOf("diedreifragezeichen", "diedreifragezeichenfolge") ->
-                listOf("Die drei ???", "The Three Investigators")
-            else -> emptyList()
-        }
-        val candidates = (listOf(baseArtist, name) + aliases).distinctBy { normal(it) }
+        val candidates = (artistSearchVariants(baseArtist) + listOf(name)).distinctBy { normal(it) }
 
         // Deezer: try each known spelling and accept only an exact normalized
         // match against one of the requested names.
@@ -272,7 +267,7 @@ class ArtworkManager(context: Context) {
     private fun searchAlbumMetadata(artist: String, album: String): Pair<String?, String?> {
         // Keep the user's original names for storage/display, but search with
         // several normalized variants so years and edition labels don't block matches.
-        val artists = searchVariants(artistSearchName(artist))
+        val artists = artistSearchVariants(artistSearchName(artist))
         val albums = albumSearchVariants(artist, album)
         val queries = buildList {
             artists.forEach { a ->
@@ -694,10 +689,24 @@ class ArtworkManager(context: Context) {
             .ifBlank { compact }
     }
 
+    private fun artistSearchVariants(value: String): List<String> {
+        val base = searchVariants(value)
+        val aliases = when (normal(value)) {
+            "dreifragezeichen", "diedreifragezeichen", "diedreifragezeichenfolge",
+            "thethreeinvestigators" ->
+                listOf("Die drei ???", "Die drei Fragezeichen", "Drei Fragezeichen", "The Three Investigators")
+            "freiwild" -> listOf("Frei.Wild", "Frei Wild", "Freiwild")
+            else -> emptyList()
+        }
+        return (base + aliases.flatMap { searchVariants(it) })
+            .distinctBy { normal(it) }
+            .take(12)
+    }
+
     private fun albumSearchVariants(artist: String, album: String): List<String> {
         val candidates = LinkedHashSet<String>()
         candidates.addAll(searchVariants(album))
-        val artistNames = listOf(artist, artistSearchName(artist), "Die drei Fragezeichen", "Die drei ???")
+        val artistNames = (listOf(artist, artistSearchName(artist)) + artistSearchVariants(artist))
             .distinctBy { normal(it) }
         for (name in artistNames) {
             val escaped = Regex.escape(name)
@@ -714,7 +723,7 @@ class ArtworkManager(context: Context) {
                 .trim()
         }
         episodeClean.filter { it.isNotBlank() && it.any(Char::isLetter) }.forEach { candidates.add(it) }
-        return candidates.filter { it.isNotBlank() && it.any(Char::isLetter) }.distinct().take(10)
+        return candidates.filter { it.isNotBlank() && it.any(Char::isLetter) }.distinct().take(12)
     }
 
     private fun key(value: String): String = MessageDigest.getInstance("SHA-256")
@@ -725,6 +734,8 @@ class ArtworkManager(context: Context) {
             .replace(Regex("""^\s*\d{1,4}\s*[-–—|.:)]\s*"""), "")
             // Remove bracketed release years, e.g. (1998), [2024].
             .replace(Regex("""\s*[\(\[\{（【]\s*(?:19|20)\d{2}\s*[\)\]\}）】]"""), " ")
+            .replace(Regex("""\s+(?:19|20)\d{2}\s*$"""), " ")
+            .replace(Regex("""(?i)\s*[-–—_ ]*\b(?:cd|disc|disk)\s*0*[1-9]\b\s*$"""), " ")
             // Remove edition/remaster qualifiers when they are written in brackets.
             .replace(
                 Regex("""\s*[\(\[\{（【][^)\]\}）】]*(?:remaster(?:ed)?|deluxe|expanded|anniversary|special edition|bonus tracks?|collector'?s edition|限定版)[^)\]\}）】]*[\)\]\}）】]""", RegexOption.IGNORE_CASE),
@@ -753,19 +764,29 @@ class ArtworkManager(context: Context) {
                 if (it.isNotBlank()) variants.add(it)
             }
         }
-        return variants.toList().take(5)
+        return variants.toList().take(12)
     }
 
     private fun normal(value: String): String {
-        val withoutEditions = searchVariants(value).lastOrNull().orEmpty()
+        val withoutEditions = value
+            .replace(Regex("""\s*[\(\[\{（【]\s*(?:19|20)\d{2}\s*[\)\]\}）】]"""), " ")
+            .replace(Regex("""\s+(?:19|20)\d{2}\s*$"""), " ")
+            .replace(Regex("""(?i)\s*[-–—_ ]*\b(?:cd|disc|disk)\s*0*[1-9]\b\s*$"""), " ")
+            .replace(Regex("""(?i)\s*[-–—|:]?\s*(?:deluxe(?: edition)?|remaster(?:ed)?|expanded(?: edition)?|anniversary(?: edition)?|special edition|bonus tracks?|collector'?s edition)\s*$"""), " ")
         val decomposed = java.text.Normalizer.normalize(withoutEditions, java.text.Normalizer.Form.NFD)
-        return decomposed
+        val normalized = decomposed
             .replace(Regex("\\p{M}+"), "")
             .lowercase()
+            .replace("ß", "ss")
             .replace("&", "and")
             .replace(Regex("[^\\p{L}\\p{N}]"), "")
+        return when (normalized) {
+            "dreifragezeichen", "diedreifragezeichen", "diedreifragezeichenfolge",
+            "thethreeinvestigators" -> "diedreifragezeichen"
+            "freiwild" -> "freiwild"
+            else -> normalized
+        }
     }
-
     private fun matchScore(left: String, right: String): Double {
         val x = normal(left)
         val y = normal(right)
