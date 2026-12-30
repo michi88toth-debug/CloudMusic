@@ -24,7 +24,14 @@ import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.dnsoverhttps.DnsOverHttps
 import java.util.concurrent.TimeUnit
 
-data class CloudTrack(val id: String, val name: String, val streamUrl: String)
+data class CloudTrack(
+    val id: String,
+    val name: String,
+    val streamUrl: String,
+    val artist: String = "",
+    val album: String = "",
+    val title: String = ""
+)
 
 class OneDriveClient(private val context: Context) {
     companion object {
@@ -160,7 +167,7 @@ class OneDriveClient(private val context: Context) {
         val access = validAccessToken()
         val tracks = mutableListOf<CloudTrack>()
         val pending = ArrayDeque<Pair<String, String>>()
-        pending.add("https://graph.microsoft.com/v1.0/me/drive/items/$folderId/children?%24top=200" to folderName)
+        pending.add("https://graph.microsoft.com/v1.0/me/drive/items/$folderId/children?%24top=200&%24select=id,name,file,folder,audio,@microsoft.graph.downloadUrl" to folderName)
         val seen = mutableSetOf<String>()
         while (pending.isNotEmpty()) {
             val (firstUrl, folderPath) = pending.removeFirst()
@@ -175,10 +182,20 @@ class OneDriveClient(private val context: Context) {
                     onProgress(tracks.size)
                     if (id.isBlank() || !seen.add(id)) continue
                     if (item.has("folder")) {
-                        pending.add("https://graph.microsoft.com/v1.0/me/drive/items/$id/children?%24top=200" to "$folderPath/$name")
+                        pending.add("https://graph.microsoft.com/v1.0/me/drive/items/$id/children?%24top=200&%24select=id,name,file,folder,audio,@microsoft.graph.downloadUrl" to "$folderPath/$name")
                     } else if (name.substringAfterLast('.', "").lowercase() in setOf("mp3","m4a","flac","ogg","wav","aac","opus","wma")) {
                         val stream = item.optString("@microsoft.graph.downloadUrl")
-                        if (stream.isNotBlank()) tracks.add(CloudTrack(id, "$folderPath · $name", stream))
+                        if (stream.isNotBlank()) {
+                            val audio = item.optJSONObject("audio")
+                            tracks.add(CloudTrack(
+                                id = id,
+                                name = "$folderPath · $name",
+                                streamUrl = stream,
+                                artist = audio?.optString("artist").orEmpty().takeUnless { it == "null" }.orEmpty(),
+                                album = audio?.optString("album").orEmpty().takeUnless { it == "null" }.orEmpty(),
+                                title = audio?.optString("title").orEmpty().takeUnless { it == "null" }.orEmpty()
+                            ))
+                        }
                         onProgress(tracks.size)
                     }
                 }
