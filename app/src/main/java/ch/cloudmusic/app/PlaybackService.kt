@@ -299,7 +299,7 @@ class LibraryScanService : Service() {
                     writer.write("]")
                 }
                 prefs.edit().putBoolean("running", false).putBoolean("finished", true)
-                    .putInt("count", tracks.size).putInt("total", tracks.size)
+                    .putInt("count", tracks.size).putInt("total", tracks.size).putBoolean("counting", false)
                     .putString("status", "${tracks.size} von ${tracks.size} Titeln geladen.").apply()
                 getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID, makeNotification(tracks.size.toString() + " Titel geladen"))
             } catch (e: Exception) {
@@ -311,7 +311,7 @@ class LibraryScanService : Service() {
                         e.printStackTrace(java.io.PrintWriter(writer))
                     }
                 } catch (_: Exception) { }
-                prefs.edit().putBoolean("running", false).putBoolean("finished", false)
+                prefs.edit().putBoolean("running", false).putBoolean("finished", false).putBoolean("counting", false)
                     .putString("status", detail).apply()
                 getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID, makeNotification("Laden fehlgeschlagen"))
             } finally {
