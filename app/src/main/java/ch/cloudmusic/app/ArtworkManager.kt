@@ -501,6 +501,63 @@ class ArtworkManager(context: Context) {
         }
         return null
     }
+
+    private fun searchMusicBrainzTrackCover(artists: List<String>, albums: List<String>, trackTitles: List<String>): String? {
+        data class Hit(val id: String, val title: String, val artistScore: Double, var count: Int = 0)
+        val artistTerms = artists.filter { it.isNotBlank() }.take(2)
+        val albumTerms = albums.filter { it.isNotBlank() }.take(6)
+        val titles = trackTitles.distinctBy { normal(it) }.filter { normal(it).length >= 4 }.take(5)
+        val hits = LinkedHashMap<String, Hit>()
+        for (track in titles) {
+            val safeTrack = track.replace("\"", " ")
+            val artist = artistTerms.firstOrNull()
+            val query = if (artist.isNullOrBlank()) "recording:\"$safeTrack\"" else
+                "recording:\"$safeTrack\" AND artist:\"${artist.replace("\"", " ")}\""
+            val json = getJson("https://musicbrainz.org/ws/2/recording/?query=" + enc(query) + "&fmt=json&limit=15&inc=releases") ?: continue
+            val recordings = json.optJSONArray("recordings") ?: continue
+            for (i in 0 until recordings.length()) {
+                val recording = recordings.optJSONObject(i) ?: continue
+                if (matchScore(recording.optString("title"), track) < 0.78) continue
+                val releases = recording.optJSONArray("releases") ?: continue
+                for (j in 0 until releases.length()) {
+                    val release = releases.optJSONObject(j) ?: continue
+                    val group = release.optJSONObject("release-group") ?: continue
+                    val id = group.optString("id").takeIf { it.isNotBlank() } ?: continue
+                    val title = group.optString("title").ifBlank { release.optString("title") }
+                    val credits = group.optJSONArray("artist-credit") ?: release.optJSONArray("artist-credit")
+                    val names = buildList {
+                        if (credits != null) for (k in 0 until credits.length()) {
+                            val credit = credits.optJSONObject(k) ?: continue
+                            credit.optString("name").takeIf { it.isNotBlank() }?.let { add(it) }
+                            credit.optJSONObject("artist")?.optString("name")?.takeIf { it.isNotBlank() }?.let { add(it) }
+                        }
+                    }
+                    val artistScore = names.maxOfOrNull { found ->
+                        artistTerms.maxOfOrNull { wanted -> matchScore(found, wanted) } ?: 0.0
+                    } ?: 0.0
+                    if (artistTerms.isNotEmpty() && artistScore < 0.58) continue
+                    hits.getOrPut(id) { Hit(id, title, artistScore) }.count++
+                }
+            }
+        }
+        val ranked = hits.values.filter { candidate ->
+            candidate.count >= 2 || (candidate.count == 1 &&
+                (albumTerms.maxOfOrNull { wanted -> matchScore(candidate.title, wanted) } ?: 0.0) >= 0.94)
+        }.sortedByDescending { candidate ->
+            candidate.count * 0.20 +
+                (albumTerms.maxOfOrNull { wanted -> matchScore(candidate.title, wanted) } ?: 0.0) * 0.45 +
+                candidate.artistScore * 0.15
+        }.take(5)
+        for (candidate in ranked) {
+            val url = "https://coverartarchive.org/release-group/" + candidate.id + "/front-500"
+            try {
+                val request = Request.Builder().url(url).head().header("User-Agent", "CloudMusic/0.4").build()
+                http.newCall(request).execute().use { if (it.isSuccessful) return url }
+            } catch (_: Exception) { }
+        }
+        return null
+    }
+
     // Build normalized lookup tables once per library snapshot. Folder cards then
     // resolve artwork in O(1), instead of rescanning every artist and album.
     @Volatile private var artistIndexSource: List<String>? = null
