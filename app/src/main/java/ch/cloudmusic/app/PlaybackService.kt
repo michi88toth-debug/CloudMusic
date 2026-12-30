@@ -20,6 +20,7 @@ import androidx.core.app.NotificationCompat
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.datasource.DefaultDataSource
@@ -157,8 +158,13 @@ class PlaybackService : MediaLibraryService() {
             this,
             OkHttpDataSource.Factory(OneDriveClient(this).playbackHttpClient())
         )
+        val musicLoadControl = DefaultLoadControl.Builder()
+            // OneDrive streams: start after 0.5s of media data, then keep a modest reserve.
+            .setBufferDurationsMsForStreaming(10_000, 30_000, 500, 1_500)
+            .build()
         val p = ExoPlayer.Builder(this)
             .setMediaSourceFactory(DefaultMediaSourceFactory(streamDataSource))
+            .setLoadControl(musicLoadControl)
             .setAudioAttributes(audioAttributes, true)
             .setHandleAudioBecomingNoisy(true)
             .build()
@@ -406,8 +412,13 @@ class AudiobookPlaybackService : MediaLibraryService() {
             this,
             OkHttpDataSource.Factory(OneDriveClient(this).playbackHttpClient())
         )
+        val audiobookLoadControl = DefaultLoadControl.Builder()
+            // Speech streams start quickly but retain a larger reserve for long listening sessions.
+            .setBufferDurationsMsForStreaming(15_000, 45_000, 500, 1_500)
+            .build()
         val p = ExoPlayer.Builder(this)
             .setMediaSourceFactory(DefaultMediaSourceFactory(streamDataSource))
+            .setLoadControl(audiobookLoadControl)
             .setAudioAttributes(audioAttributes, true)
             .setHandleAudioBecomingNoisy(true)
             .build()
