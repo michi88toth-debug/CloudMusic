@@ -18,30 +18,12 @@ jobs:
     env:
       ANDROID_HOME: /usr/local/lib/android/sdk
       ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
-      CLOUDMUSIC_KEYSTORE_PASSWORD: ${{ secrets.CLOUDMUSIC_KEYSTORE_PASSWORD }}
-      CLOUDMUSIC_KEY_ALIAS: ${{ secrets.CLOUDMUSIC_KEY_ALIAS }}
-      CLOUDMUSIC_KEY_PASSWORD: ${{ secrets.CLOUDMUSIC_KEY_PASSWORD }}
-      CLOUDMUSIC_KEYSTORE_BASE64: ${{ secrets.CLOUDMUSIC_KEYSTORE_BASE64 }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
-      - name: Check CloudMusic signing secrets
-        shell: bash
-        run: |
-          set -euo pipefail
-          missing=0
-          for name in CLOUDMUSIC_KEYSTORE_BASE64 CLOUDMUSIC_KEYSTORE_PASSWORD CLOUDMUSIC_KEY_ALIAS CLOUDMUSIC_KEY_PASSWORD; do
-            if [[ -z "${!name:-}" ]]; then
-              echo "::error::Secret is missing or empty: $name"
-              missing=1
-            else
-              echo "Secret is present: $name"
-            fi
-          done
-          exit "$missing"
       - name: Install Android SDK packages
         run: |
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses
@@ -49,12 +31,6 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
-      - name: Configure persistent CloudMusic signing key
-        shell: bash
-        run: |
-          set -euo pipefail
-          printf '%s' "${CLOUDMUSIC_KEYSTORE_BASE64:-}" | base64 --decode > app/cloudmusic-upload.jks || true
-          test -s app/cloudmusic-upload.jks
       - name: Build APK
         run: gradle --no-daemon assembleDebug
       - uses: actions/upload-artifact@v4
