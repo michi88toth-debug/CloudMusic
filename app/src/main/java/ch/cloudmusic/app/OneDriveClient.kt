@@ -165,7 +165,7 @@ class OneDriveClient(private val context: Context) {
 
     private val audioExtensions = setOf("mp3", "m4a", "flac", "ogg", "wav", "aac", "opus", "wma")
 
-    private suspend fun countAudioFiles(folderId: String, access: String): Int {
+    private suspend fun countAudioFiles(folderId: String, access: String, onCounting: (Int) -> Unit): Int {
         val pending = ArrayDeque<String>()
         pending.add("https://graph.microsoft.com/v1.0/me/drive/items/$folderId/children?%24top=200&%24select=id,name,file,folder")
         val seen = mutableSetOf<String>()
@@ -184,6 +184,7 @@ class OneDriveClient(private val context: Context) {
                         pending.add("https://graph.microsoft.com/v1.0/me/drive/items/$id/children?%24top=200&%24select=id,name,file,folder")
                     } else if (name.substringAfterLast('.', "").lowercase() in audioExtensions) {
                         total++
+                        onCounting(total)
                     }
                 }
                 next = page.optString("@odata.nextLink").takeIf { it.isNotBlank() && it != "null" }
@@ -192,9 +193,9 @@ class OneDriveClient(private val context: Context) {
         return total
     }
 
-    suspend fun loadTracks(folderId: String, folderName: String, onProgress: (Int, Int) -> Unit = { _, _ -> }): List<CloudTrack> = withContext(Dispatchers.IO) {
+    suspend fun loadTracks(folderId: String, folderName: String, onCounting: (Int) -> Unit = {}, onProgress: (Int, Int) -> Unit = { _, _ -> }): List<CloudTrack> = withContext(Dispatchers.IO) {
         val access = validAccessToken()
-        val totalAudioFiles = countAudioFiles(folderId, access)
+        val totalAudioFiles = countAudioFiles(folderId, access, onCounting)
         var scannedAudioFiles = 0
         onProgress(0, totalAudioFiles)
         val tracks = mutableListOf<CloudTrack>()
