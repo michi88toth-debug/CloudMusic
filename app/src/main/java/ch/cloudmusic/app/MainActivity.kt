@@ -2369,13 +2369,19 @@ private fun ScanCountText(
     var count by remember(preferencesName) {
         mutableIntStateOf(context.getSharedPreferences(preferencesName, 0).getInt("count", 0))
     }
+    var total by remember(preferencesName) {
+        mutableIntStateOf(context.getSharedPreferences(preferencesName, 0).getInt("total", 0))
+    }
     LaunchedEffect(preferencesName) {
         val preferences = context.getSharedPreferences(preferencesName, 0)
         while (true) {
             val latestCount = preferences.getInt("count", 0)
+            val latestTotal = preferences.getInt("total", 0)
             if (latestCount != count) count = latestCount
+            if (latestTotal != total) total = latestTotal
             delay(750)
         }
     }
-    Text(count.toString() + suffix, color = color, style = style)
+    val progressText = if (total > 0) "$count von $total$suffix" else count.toString() + suffix
+    Text(progressText, color = color, style = style)
 }
