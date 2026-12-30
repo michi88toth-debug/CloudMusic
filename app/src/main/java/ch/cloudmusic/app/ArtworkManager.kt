@@ -634,7 +634,7 @@ class ArtworkManager(context: Context) {
                 BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
                 if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return false
                 var sample = 1
-                while (maxOf(bounds.outWidth, bounds.outHeight) / sample > 1024) sample *= 2
+                while (maxOf(bounds.outWidth, bounds.outHeight) / sample > 1536) sample *= 2
                 val options = BitmapFactory.Options().apply {
                     inSampleSize = sample
                     inPreferredConfig = Bitmap.Config.ARGB_8888
@@ -803,9 +803,9 @@ class ArtworkManager(context: Context) {
         val y = normal(right)
         if (x.isBlank() || y.isBlank()) return 0.0
         if (x == y) return 1.0
-        if (x.startsWith(y) || y.startsWith(x) || x.contains(y) || y.contains(x)) {
-            return minOf(x.length, y.length).toDouble() / maxOf(x.length, y.length)
-        }
+        val containmentScore = if (x.startsWith(y) || y.startsWith(x) || x.contains(y) || y.contains(x)) {
+            minOf(x.length, y.length).toDouble() / maxOf(x.length, y.length)
+        } else 0.0
         val previous = IntArray(y.length + 1) { it }
         for (i in x.indices) {
             var diagonal = previous[0]
@@ -827,7 +827,7 @@ class ArtworkManager(context: Context) {
             val common = leftWords.intersect(rightWords).size.toDouble()
             2.0 * common / (leftWords.size + rightWords.size)
         }
-        return maxOf(editScore, tokenScore * 0.94)
+        return maxOf(containmentScore, editScore, tokenScore * 0.94)
     }
     private fun enc(value: String): String = java.net.URLEncoder.encode(value, "UTF-8")
 }
