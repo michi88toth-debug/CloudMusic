@@ -62,6 +62,7 @@ object ArtworkDiagnostics {
 
     fun snapshot(): String = buildString {
         appendLine("CloudMusic – Bilddiagnose")
+        appendLine("Zusätzliche Metadatenquelle: dreimetadaten.de (CC BY 4.0)")
         appendLine("Suchvorgänge: ${matchCount.get()} (davon ≥5 ms: ${slowMatchCount.get()})")
         appendLine("Bild-Ladevorgänge: ${imageCount.get()} (davon ≥5 ms: ${slowImageCount.get()})")
         appendLine()
@@ -108,6 +109,10 @@ class ArtworkManager(context: Context) {
     }
     // Reuse each artist catalogue across all albums in one ArtworkManager session.
     private val deezerArtistCatalogCache = mutableMapOf<String, List<JSONObject>>()
+    // DreiMetadaten is a specialist catalogue for Die drei ??? and related series.
+    // Load its compact catalogue once per ArtworkManager session, not once per album.
+    private var dreiMetadatenCatalogLoaded = false
+    private var dreiMetadatenCatalog: List<JSONObject> = emptyList()
 
     private val http = OkHttpClient.Builder()
         .connectTimeout(8, TimeUnit.SECONDS)
@@ -410,6 +415,18 @@ class ArtworkManager(context: Context) {
                 bestScore = audioDb.third
             }
         }
+        // Specialist Hörspiel fallback. The catalogue matches by episode title rather
+        // than narrator/artist, because local Hörspiel tags often contain changing casts.
+        // Only Apple-hosted cover links are consumed here; the reconstructed artwork
+        // files are explicitly outside the dataset's CC BY 4.0 licence.
+        if (bestScore < 0.95) {
+            val drei = searchDreiMetadatenAlbum(albums)
+            if (drei != null && drei.third > bestScore) {
+                bestImage = drei.first
+                bestDate = drei.second ?: bestDate
+                bestScore = drei.third
+            }
+        }
         // MusicBrainz + Cover Art Archive are an additional catalogue path for
         // albums missing from Deezer and iTunes, especially older and niche releases.
         if (bestImage == null) {
@@ -509,6 +526,46 @@ class ArtworkManager(context: Context) {
                 val date = year.takeIf { it.matches(Regex("(?:19|20)\\d{2}")) }?.let { "$it-01-01" }
                 val score = titleScore * 0.68 + artistScore * 0.32
                 if (best == null || score > best!!.third) best = Triple(image, date, score)
+            }
+        }
+        return best
+    }
+
+    private fun searchDreiMetadatenAlbum(albums: List<String>): Triple<String, String?, Double>? {
+        if (!dreiMetadatenCatalogLoaded) {
+            dreiMetadatenCatalogLoaded = true
+            val json = getJson(
+                "https://api.dreimetadaten.de/db/h~C3~B6rspiel.json?_size=max"
+            )
+            val rows = json?.optJSONArray("rows")
+            if (rows != null) {
+                val loaded = ArrayList<JSONObject>(rows.length())
+                for (i in 0 until rows.length()) {
+                    rows.optJSONObject(i)?.let { loaded.add(it) }
+                }
+                dreiMetadatenCatalog = loaded
+            }
+        }
+        if (dreiMetadatenCatalog.isEmpty()) return null
+
+        var best: Triple<String, String?, Double>? = null
+        for (item in dreiMetadatenCatalog) {
+            val title = item.optString("titel").trim()
+            if (title.isBlank()) continue
+            val titleScore = albums.maxOfOrNull { matchScore(title, it) } ?: 0.0
+            // High threshold is intentional: episode names can be similar across series.
+            if (titleScore < 0.86) continue
+
+            // Use only the Apple-hosted artwork URL. Cover files hosted/reconstructed
+            // by DreiMetadaten are not included in the dataset's CC BY 4.0 grant.
+            val image = item.optString("urlCoverApple")
+                .replaceFirst("http://", "https://")
+                .takeIf { it.startsWith("https://") } ?: continue
+            val date = item.optString("veröffentlichungsdatum")
+                .takeIf { it.matches(Regex("\\d{4}-\\d{2}-\\d{2}")) }
+            val score = minOf(0.99, titleScore * 0.99)
+            if (best == null || score > best!!.third) {
+                best = Triple(image, date, score)
             }
         }
         return best
