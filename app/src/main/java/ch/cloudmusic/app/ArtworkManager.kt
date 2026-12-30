@@ -549,10 +549,19 @@ class ArtworkManager(context: Context) {
         if (dreiMetadatenCatalog.isEmpty()) return null
 
         var best: Triple<String, String?, Double>? = null
+        val episodeTitles = albums.flatMap { candidate ->
+            listOf(
+                candidate,
+                candidate.replace(
+                    Regex("""(?i)^\\s*(?:die\\s+drei\\s+(?:fragezeichen|\\?{3})|drei\\s+fragezeichen)\\s*[-–—|:]?\\s*"""),
+                    ""
+                )
+            )
+        }.filter { it.isNotBlank() && it.any(Char::isLetter) }.distinct()
         for (item in dreiMetadatenCatalog) {
             val title = item.optString("titel").trim()
             if (title.isBlank()) continue
-            val titleScore = albums.maxOfOrNull { matchScore(title, it) } ?: 0.0
+            val titleScore = episodeTitles.maxOfOrNull { matchScore(title, it) } ?: 0.0
             // High threshold is intentional: episode names can be similar across series.
             if (titleScore < 0.86) continue
 
