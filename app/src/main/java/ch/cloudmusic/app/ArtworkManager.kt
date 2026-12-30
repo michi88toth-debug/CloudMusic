@@ -130,11 +130,17 @@ class ArtworkManager(context: Context) {
         // Build compact unique sets instead of allocating a second map of every track.
         val artists = LinkedHashSet<String>()
         val albums = LinkedHashSet<Pair<String, String>>()
+        val trackTitlesByAlbum = LinkedHashMap<Pair<String, String>, LinkedHashSet<String>>()
         tracks.forEach { track ->
             val artist = artistOf(track)
             val album = albumOf(track)
             if (artist.isNotBlank()) artists.add(artist)
-            if (artist.isNotBlank() && album.isNotBlank()) albums.add(artist to album)
+            if (artist.isNotBlank() && album.isNotBlank()) {
+                val albumKey = artist to album
+                albums.add(albumKey)
+                val rawTitle = track.title.ifBlank { track.name.substringAfterLast('/').substringBeforeLast('.') }.trim()
+                if (rawTitle.isNotBlank() && rawTitle.any(Char::isLetter)) trackTitlesByAlbum.getOrPut(albumKey) { LinkedHashSet() }.add(rawTitle)
+            }
         }
         val total = artists.size + albums.size
         var completed = 0
@@ -171,7 +177,7 @@ class ArtworkManager(context: Context) {
                 if (cached && !forceRefresh && !dateMissing) {
                     skipped++
                 } else {
-                    val metadata = searchAlbumMetadata(artist, album)
+                    val metadata = searchAlbumMetadata(artist, album, trackTitlesByAlbum[artist to album].orEmpty().toList())
                     metadata.second?.let { date ->
                         releaseDates[key(artist + "|||" + album)] = date
                         releaseDatesChanged = true
@@ -266,7 +272,7 @@ class ArtworkManager(context: Context) {
         return null
     }
 
-    private fun searchAlbumMetadata(artist: String, album: String): Pair<String?, String?> {
+    private fun searchAlbumMetadata(artist: String, album: String, trackTitles: List<String>): Pair<String?, String?> {
         // Keep the user's original names for storage/display, but search with
         // several normalized variants so years and edition labels don't block matches.
         val artists = artistSearchVariants(artistSearchName(artist))
@@ -372,6 +378,7 @@ class ArtworkManager(context: Context) {
             val archiveImage = searchMusicBrainzCover(artists, albums)
             if (archiveImage != null) bestImage = archiveImage
         }
+        if (bestImage == null && trackTitles.isNotEmpty()) bestImage = searchMusicBrainzTrackCover(artists, albums, trackTitles)
         return bestImage to bestDate
     }
 
