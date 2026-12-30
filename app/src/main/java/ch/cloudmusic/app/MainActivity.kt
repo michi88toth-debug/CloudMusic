@@ -2370,6 +2370,7 @@ private fun ScanProgressIndicator(
     val preferences = remember(preferencesName) { context.getSharedPreferences(preferencesName, 0) }
     var count by remember(preferencesName) { mutableStateOf(preferences.getInt("count", 0)) }
     var total by remember(preferencesName) { mutableStateOf(preferences.getInt("total", 0)) }
+    var counting by remember(preferencesName) { mutableStateOf(preferences.getBoolean("counting", false)) }
 
     LaunchedEffect(preferencesName) {
         while (true) {
@@ -2377,6 +2378,8 @@ private fun ScanProgressIndicator(
             val latestTotal = preferences.getInt("total", 0)
             if (latestCount != count) count = latestCount
             if (latestTotal != total) total = latestTotal
+            val latestCounting = preferences.getBoolean("counting", false)
+            if (latestCounting != counting) counting = latestCounting
             delay(500)
         }
     }
@@ -2384,14 +2387,26 @@ private fun ScanProgressIndicator(
     val safeCount = if (total > 0) count.coerceIn(0, total) else count.coerceAtLeast(0)
     val percent = if (total > 0) (safeCount * 100 / total).coerceIn(0, 100) else 0
     val fraction = if (total > 0) safeCount.toFloat() / total.toFloat() else 0f
-    LinearProgressIndicator(
-        progress = fraction,
-        modifier = Modifier.fillMaxWidth(),
-        color = Color(0xFF1ED760)
-    )
-    Text(
-        if (total > 0) "$safeCount von $total Titel ($percent%)" else "$safeCount von … Titeln (0%)",
-        color = color,
-        style = MaterialTheme.typography.bodySmall
-    )
+    if (counting) {
+        LinearProgressIndicator(
+            modifier = Modifier.fillMaxWidth(),
+            color = Color(0xFF1ED760)
+        )
+        Text(
+            "$safeCount Titel gefunden – Gesamtzahl wird ermittelt …",
+            color = color,
+            style = MaterialTheme.typography.bodySmall
+        )
+    } else {
+        LinearProgressIndicator(
+            progress = fraction,
+            modifier = Modifier.fillMaxWidth(),
+            color = Color(0xFF1ED760)
+        )
+        Text(
+            if (total > 0) "$safeCount von $total Titeln ($percent%)" else "0 von 0 Titeln (0%)",
+            color = color,
+            style = MaterialTheme.typography.bodySmall
+        )
+    }
 }
