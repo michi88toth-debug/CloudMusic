@@ -209,7 +209,9 @@ class ArtworkManager(context: Context) {
                 val item = data.optJSONObject(i) ?: continue
                 val foundName = normal(item.optString("name"))
                 if (candidates.any { normal(it) == foundName }) {
-                    val image = item.optString("picture_medium").takeIf { it.startsWith("https://") }
+                    val image = item.optString("picture_xl").takeIf { it.startsWith("https://") }
+                        ?: item.optString("picture_big").takeIf { it.startsWith("https://") }
+                        ?: item.optString("picture_medium").takeIf { it.startsWith("https://") }
                         ?: item.optString("picture_small").takeIf { it.startsWith("https://") }
                     if (image != null) return image
                 }
@@ -229,7 +231,7 @@ class ArtworkManager(context: Context) {
                 val artistScore = matchScore(item.optString("artistName"), candidate)
                 if (artistScore < 0.78) continue
                 val image = item.optString("artworkUrl100")
-                    .replace("100x100bb", "600x600bb")
+                    .replace("100x100bb", "1200x1200bb")
                     .takeIf { it.startsWith("https://") } ?: continue
                 if (artistScore > bestScore) { bestScore = artistScore; bestImage = image }
             }
@@ -420,7 +422,7 @@ class ArtworkManager(context: Context) {
             for (item in catalogItems) {
                 val title = item.optString("title")
                 val titleScore = albums.maxOfOrNull { matchScore(title, it) } ?: 0.0
-                if (titleScore < 0.78 || titleScore <= bestScore) continue
+                if (titleScore < 0.68 || titleScore <= bestScore) continue
                 val cover = item.optString("cover_xl").takeIf { it.startsWith("https://") }
                     ?: item.optString("cover_big").takeIf { it.startsWith("https://") }
                     ?: item.optString("cover_medium").takeIf { it.startsWith("https://") }
@@ -629,17 +631,17 @@ class ArtworkManager(context: Context) {
                 BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
                 if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return false
                 var sample = 1
-                while (maxOf(bounds.outWidth, bounds.outHeight) / sample > 448) sample *= 2
+                while (maxOf(bounds.outWidth, bounds.outHeight) / sample > 1024) sample *= 2
                 val options = BitmapFactory.Options().apply {
                     inSampleSize = sample
-                    inPreferredConfig = Bitmap.Config.RGB_565
+                    inPreferredConfig = Bitmap.Config.ARGB_8888
                 }
                 decoded = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options) ?: return false
-                scaled = Bitmap.createScaledBitmap(decoded!!, 112, 112, true)
+                scaled = Bitmap.createScaledBitmap(decoded!!, 512, 512, true)
                 target.parentFile?.mkdirs()
                 temp.outputStream().use { out ->
                     @Suppress("DEPRECATION")
-                    scaled!!.compress(Bitmap.CompressFormat.WEBP, 48, out)
+                    scaled!!.compress(Bitmap.CompressFormat.WEBP, 90, out)
                 }
                 if (temp.length() <= 0L) return false
                 // Replace only after a complete, valid new image is on disk.
@@ -842,7 +844,7 @@ fun ArtworkImage(file: File, modifier: Modifier, shape: Shape, fallback: String)
                     if (bounds.outWidth <= 0 || bounds.outHeight <= 0) null
                     else {
                         var sample = 1
-                        while (maxOf(bounds.outWidth, bounds.outHeight) / sample > 112) sample *= 2
+                        while (maxOf(bounds.outWidth, bounds.outHeight) / sample > 512) sample *= 2
                         val options = BitmapFactory.Options().apply {
                             inSampleSize = sample.coerceAtLeast(1)
                             inPreferredConfig = Bitmap.Config.RGB_565
