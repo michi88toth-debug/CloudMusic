@@ -410,23 +410,9 @@ fun PlayerScreen() {
                         readTrackLibrary(ctx, "cloudmusic_tracks.json")
                     }
                     cloudTracks = loadedTracks
+                    status = loadedTracks.size.toString() + " Titel geladen."
+                    scanNotice = "OneDrive-Import abgeschlossen: ${cloudTracks.size} Musiktitel wurden geladen."
                     selectedTrackIds = emptySet()
-                    // Nach jeder erfolgreichen Datenbankaktualisierung Metadaten (Künstler/Album)
-                    // für fehlende Künstlerbilder und Album-Cover verwenden.
-                    artworkBusy = true
-                    artworkProgress = 0 to 0
-                    try {
-                        val artworkResult = artworkManager.fillMissing(loadedTracks) { done, total ->
-                            artworkProgress = done to total
-                        }
-                        status = "${loadedTracks.size} Titel geladen. ${artworkResult.artistsAdded} Künstlerbilder und ${artworkResult.albumsAdded} Album-Cover ergänzt."
-                        scanNotice = "OneDrive-Import abgeschlossen: ${loadedTracks.size} Musiktitel geladen. Metadatenbasierte Bildersuche abgeschlossen."
-                    } catch (artworkError: Exception) {
-                        status = "${loadedTracks.size} Titel geladen. Bildersuche fehlgeschlagen: ${artworkError.message ?: "Unbekannter Fehler"}"
-                        scanNotice = "OneDrive-Import abgeschlossen: ${loadedTracks.size} Titel geladen. Die Cover-Suche konnte nicht vollständig abgeschlossen werden."
-                    } finally {
-                        artworkBusy = false
-                    }
                 } catch (e: Exception) {
                     status = "Bibliothek konnte nicht geöffnet werden: " + (e.message ?: "")
                     scanNotice = "OneDrive-Import fehlgeschlagen: " + (e.message ?: "Bibliothek konnte nicht gelesen werden.")
@@ -617,7 +603,8 @@ fun PlayerScreen() {
         val scanPrefsName = if (isAudiobook) "cm_audiobook_scan" else "cm_scan"
         ctx.getSharedPreferences(scanPrefsName, 0).edit()
             .putBoolean("running", true).putBoolean("finished", false)
-            .putInt("count", 0).putString("status", "Datenbank wird aktualisiert …").apply()
+.putInt("count", 0).putInt("total", 0)
+            .putString("status", "Datenbank wird aktualisiert …").apply()
         if (isAudiobook) audiobookBusy = true else busy = true
         status = if (isAudiobook) "Hörbuchbibliothek wird aktualisiert …" else "Musikbibliothek wird aktualisiert …"
         val scanIntent = Intent(ctx, LibraryScanService::class.java).apply {
@@ -1685,7 +1672,7 @@ fun PlayerScreen() {
                                 }
                                 if (audiobookBusy) {
                                     val p = ctx.getSharedPreferences("cm_audiobook_scan", 0)
-                                    ScanCountText(preferencesName = "cm_audiobook_scan", suffix = " Hörbuchtitel gefunden", color = Color.LightGray)
+                                    Text(p.getInt("count", 0).toString() + " Hörbuchtitel gefunden", color = Color.LightGray)
                                 }
                             }
                             val visibleOffline = offlineCollections.filter { if (audiobookMode) it.kind == "audiobook" else it.kind == "music_album" || it.kind == "music_playlist" || it.kind == "music_folder" }
@@ -1821,9 +1808,11 @@ fun PlayerScreen() {
                                 val prefs = ctx.getSharedPreferences(if (audiobookMode) "cm_audiobook_scan" else "cm_scan", 0)
                                 Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF1B2922)), shape = RoundedCornerShape(18.dp)) {
                                     Column(Modifier.fillMaxWidth().padding(14.dp)) {
-                                        Text("OneDrive-Scan läuft …", color = Color.White)
-                                        LinearProgressIndicator(Modifier.fillMaxWidth(), color = Color(0xFF1ED760))
-                                        ScanCountText(preferencesName = if (audiobookMode) "cm_audiobook_scan" else "cm_scan", suffix = " Titel gefunden", color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
+                                        Text("Datenbank wird aktualisiert …", color = Color.White)
+                                        ScanProgressIndicator(
+                                            preferencesName = if (audiobookMode) "cm_audiobook_scan" else "cm_scan",
+                                            color = Color.LightGray
+                                        )
                                     }
                                 }
                             }
@@ -2373,29 +2362,36 @@ fun CrashReportScreen(crashText: String, onClose: () -> Unit) {
 
 
 @Composable
-private fun ScanCountText(
+private fun ScanProgressIndicator(
     preferencesName: String,
-    suffix: String,
-    color: Color,
-    style: androidx.compose.ui.text.TextStyle = MaterialTheme.typography.bodySmall
+    color: Color
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
-    var count by remember(preferencesName) {
-        mutableIntStateOf(context.getSharedPreferences(preferencesName, 0).getInt("count", 0))
-    }
-    var total by remember(preferencesName) {
-        mutableIntStateOf(context.getSharedPreferences(preferencesName, 0).getInt("total", 0))
-    }
+    val preferences = remember(preferencesName) { context.getSharedPreferences(preferencesName, 0) }
+    var count by remember(preferencesName) { mutableIntStateOf(preferences.getInt("count", 0)) }
+    var total by remember(preferencesName) { mutableIntStateOf(preferences.getInt("total", 0)) }
+
     LaunchedEffect(preferencesName) {
-        val preferences = context.getSharedPreferences(preferencesName, 0)
         while (true) {
             val latestCount = preferences.getInt("count", 0)
             val latestTotal = preferences.getInt("total", 0)
             if (latestCount != count) count = latestCount
             if (latestTotal != total) total = latestTotal
-            delay(750)
+            delay(500)
         }
     }
-    val progressText = if (total > 0) "$count von $total$suffix" else "$count von …$suffix (Gesamtzahl wird ermittelt)"
-    Text(progressText, color = color, style = style)
+
+    val safeCount = if (total > 0) count.coerceIn(0, total) else count.coerceAtLeast(0)
+    val percent = if (total > 0) (safeCount * 100 / total).coerceIn(0, 100) else 0
+    val fraction = if (total > 0) safeCount.toFloat() / total.toFloat() else 0f
+    LinearProgressIndicator(
+        progress = fraction,
+        modifier = Modifier.fillMaxWidth(),
+        color = Color(0xFF1ED760)
+    )
+    Text(
+        if (total > 0) "$safeCount von $total Titel ($percent%)" else "$safeCount von … Titeln (0%)",
+        color = color,
+        style = MaterialTheme.typography.bodySmall
+    )
 }
