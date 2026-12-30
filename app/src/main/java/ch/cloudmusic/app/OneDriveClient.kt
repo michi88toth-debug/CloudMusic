@@ -167,7 +167,7 @@ class OneDriveClient(private val context: Context) {
         val access = validAccessToken()
         val tracks = mutableListOf<CloudTrack>()
         val pending = ArrayDeque<Pair<String, String>>()
-        pending.add("https://graph.microsoft.com/v1.0/me/drive/items/$folderId/children?%24top=200&%24select=id,name,file,folder,audio,@microsoft.graph.downloadUrl" to folderName)
+        pending.add("https://graph.microsoft.com/v1.0/me/drive/items/$folderId/children?%24top=200&%24select=id,name,file,folder,audio" to folderName)
         val seen = mutableSetOf<String>()
         while (pending.isNotEmpty()) {
             val (firstUrl, folderPath) = pending.removeFirst()
@@ -182,7 +182,7 @@ class OneDriveClient(private val context: Context) {
                     onProgress(tracks.size)
                     if (id.isBlank() || !seen.add(id)) continue
                     if (item.has("folder")) {
-                        pending.add("https://graph.microsoft.com/v1.0/me/drive/items/$id/children?%24top=200&%24select=id,name,file,folder,audio,@microsoft.graph.downloadUrl" to "$folderPath/$name")
+                        pending.add("https://graph.microsoft.com/v1.0/me/drive/items/$id/children?%24top=200&%24select=id,name,file,folder,audio" to "$folderPath/$name")
                     } else if (name.substringAfterLast('.', "").lowercase() in setOf("mp3","m4a","flac","ogg","wav","aac","opus","wma")) {
                         val stream = item.optString("@microsoft.graph.downloadUrl")
                         if (stream.isNotBlank()) {
@@ -191,7 +191,7 @@ class OneDriveClient(private val context: Context) {
                                 id = id,
                                 name = "$folderPath · $name",
                                 streamUrl = stream,
-                                artist = audio?.optString("artist").orEmpty().takeUnless { it == "null" }.orEmpty(),
+                                artist = (audio?.optString("albumArtist").orEmpty().takeUnless { it == "null" }.orEmpty().ifBlank { audio?.optString("artist").orEmpty().takeUnless { it == "null" }.orEmpty() }),
                                 album = audio?.optString("album").orEmpty().takeUnless { it == "null" }.orEmpty(),
                                 title = audio?.optString("title").orEmpty().takeUnless { it == "null" }.orEmpty()
                             ))
