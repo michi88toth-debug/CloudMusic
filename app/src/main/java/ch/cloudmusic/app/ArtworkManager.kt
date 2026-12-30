@@ -459,7 +459,7 @@ class ArtworkManager(context: Context) {
         for (query in queries) {
             val json = getJson(
                 "https://musicbrainz.org/ws/2/release-group/?query=" + enc(query) +
-                    "&fmt=json&limit=12"
+                    "&fmt=json&limit=25"
             ) ?: continue
             val groups = json.optJSONArray("release-groups") ?: continue
             var bestId: String? = null
@@ -816,7 +816,18 @@ class ArtworkManager(context: Context) {
                 diagonal = above
             }
         }
-        return 1.0 - previous[y.length].toDouble() / maxOf(x.length, y.length)
+        val editScore = 1.0 - previous[y.length].toDouble() / maxOf(x.length, y.length)
+        // Also compare whole words without depending on their order. This recovers
+        // catalogue credits such as "Artist feat. Guest" and title word reordering.
+        val leftWords = left.lowercase()
+            .split(Regex("[^\\p{L}\\p{N}]+")).filter { it.length > 1 }.toSet()
+        val rightWords = right.lowercase()
+            .split(Regex("[^\\p{L}\\p{N}]+")).filter { it.length > 1 }.toSet()
+        val tokenScore = if (leftWords.isEmpty() || rightWords.isEmpty()) 0.0 else {
+            val common = leftWords.intersect(rightWords).size.toDouble()
+            2.0 * common / (leftWords.size + rightWords.size)
+        }
+        return maxOf(editScore, tokenScore * 0.94)
     }
     private fun enc(value: String): String = java.net.URLEncoder.encode(value, "UTF-8")
 }
