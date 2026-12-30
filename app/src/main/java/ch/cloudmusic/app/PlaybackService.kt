@@ -160,7 +160,7 @@ class PlaybackService : MediaLibraryService() {
         )
         val musicLoadControl = DefaultLoadControl.Builder()
             // OneDrive streams: start after 0.5s of media data, then keep a modest reserve.
-            .setBufferDurationsMsForStreaming(10_000, 30_000, 500, 1_500)
+            .setBufferDurationsMs(10_000, 30_000, 500, 1_500)
             .build()
         val p = ExoPlayer.Builder(this)
             .setMediaSourceFactory(DefaultMediaSourceFactory(streamDataSource))
@@ -414,7 +414,7 @@ class AudiobookPlaybackService : MediaLibraryService() {
         )
         val audiobookLoadControl = DefaultLoadControl.Builder()
             // Speech streams start quickly but retain a larger reserve for long listening sessions.
-            .setBufferDurationsMsForStreaming(15_000, 45_000, 500, 1_500)
+            .setBufferDurationsMs(15_000, 45_000, 500, 1_500)
             .build()
         val p = ExoPlayer.Builder(this)
             .setMediaSourceFactory(DefaultMediaSourceFactory(streamDataSource))
