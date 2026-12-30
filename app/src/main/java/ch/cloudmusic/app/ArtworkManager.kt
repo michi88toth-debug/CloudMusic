@@ -859,7 +859,7 @@ fun ArtworkImage(file: File, modifier: Modifier, shape: Shape, fallback: String)
         ArtworkDiagnostics.recordImage(elapsedMs, cacheHit, file.isFile, file.name)
     }
     val currentBitmap = bitmap
-    Surface(modifier = modifier, shape = shape, color = Color(0xFF294B36)) {
+    Surface(modifier = modifier, shape = RoundedCornerShape(12.dp), color = Color(0xFF294B36)) {
         if (currentBitmap != null) Image(bitmap = currentBitmap, contentDescription = null, contentScale = ContentScale.Crop)
         else Box(contentAlignment = Alignment.Center) {
             Text(fallback, color = Color(0xFF1ED760), style = MaterialTheme.typography.headlineMedium)
@@ -883,7 +883,7 @@ fun PlaylistArtwork(
             .take(4)
     }
 
-    Surface(modifier = modifier, shape = CircleShape, color = Color(0xFF1B3028)) {
+    Surface(modifier = modifier, shape = RoundedCornerShape(12.dp), color = Color(0xFF1B3028)) {
         when (files.size) {
             0 -> Box(contentAlignment = Alignment.Center) {
                 androidx.compose.material3.Icon(
