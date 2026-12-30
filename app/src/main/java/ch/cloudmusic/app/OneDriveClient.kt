@@ -163,8 +163,40 @@ class OneDriveClient(private val context: Context) {
         }
     }
 
-    suspend fun loadTracks(folderId: String, folderName: String, onProgress: (Int) -> Unit = {}): List<CloudTrack> = withContext(Dispatchers.IO) {
+    private val audioExtensions = setOf("mp3", "m4a", "flac", "ogg", "wav", "aac", "opus", "wma")
+
+    private suspend fun countAudioFiles(folderId: String, access: String): Int {
+        val pending = ArrayDeque<String>()
+        pending.add("https://graph.microsoft.com/v1.0/me/drive/items/$folderId/children?%24top=200&%24select=id,name,file,folder")
+        val seen = mutableSetOf<String>()
+        var total = 0
+        while (pending.isNotEmpty()) {
+            var next: String? = pending.removeFirst()
+            while (next != null) {
+                val page = graphGet(next, access)
+                val values = page.optJSONArray("value")
+                if (values != null) for (i in 0 until values.length()) {
+                    val item = values.getJSONObject(i)
+                    val id = item.optString("id")
+                    val name = item.optString("name")
+                    if (id.isBlank() || !seen.add(id)) continue
+                    if (item.has("folder")) {
+                        pending.add("https://graph.microsoft.com/v1.0/me/drive/items/$id/children?%24top=200&%24select=id,name,file,folder")
+                    } else if (name.substringAfterLast('.', "").lowercase() in audioExtensions) {
+                        total++
+                    }
+                }
+                next = page.optString("@odata.nextLink").takeIf { it.isNotBlank() && it != "null" }
+            }
+        }
+        return total
+    }
+
+    suspend fun loadTracks(folderId: String, folderName: String, onProgress: (Int, Int) -> Unit = { _, _ -> }): List<CloudTrack> = withContext(Dispatchers.IO) {
         val access = validAccessToken()
+        val totalAudioFiles = countAudioFiles(folderId, access)
+        var scannedAudioFiles = 0
+        onProgress(0, totalAudioFiles)
         val tracks = mutableListOf<CloudTrack>()
         val pending = ArrayDeque<Pair<String, String>>()
         pending.add("https://graph.microsoft.com/v1.0/me/drive/items/$folderId/children?%24top=200&%24select=id,name,file,folder,audio" to folderName)
@@ -179,11 +211,12 @@ class OneDriveClient(private val context: Context) {
                     val item = values.getJSONObject(i)
                     val id = item.optString("id")
                     val name = item.optString("name")
-                    onProgress(tracks.size)
                     if (id.isBlank() || !seen.add(id)) continue
                     if (item.has("folder")) {
                         pending.add("https://graph.microsoft.com/v1.0/me/drive/items/$id/children?%24top=200&%24select=id,name,file,folder,audio" to "$folderPath/$name")
-                    } else if (name.substringAfterLast('.', "").lowercase() in setOf("mp3","m4a","flac","ogg","wav","aac","opus","wma")) {
+                    } else if (name.substringAfterLast('.', "").lowercase() in audioExtensions) {
+                        scannedAudioFiles++
+                        onProgress(scannedAudioFiles, totalAudioFiles)
                         val stream = item.optString("@microsoft.graph.downloadUrl")
                         if (stream.isNotBlank()) {
                             val audio = item.optJSONObject("audio")
@@ -196,7 +229,6 @@ class OneDriveClient(private val context: Context) {
                                 title = audio?.optString("title").orEmpty().takeUnless { it == "null" }.orEmpty()
                             ))
                         }
-                        onProgress(tracks.size)
                     }
                 }
                 next = page.optString("@odata.nextLink").takeIf { it.isNotBlank() && it != "null" }
