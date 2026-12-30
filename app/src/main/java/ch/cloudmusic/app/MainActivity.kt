@@ -410,9 +410,23 @@ fun PlayerScreen() {
                         readTrackLibrary(ctx, "cloudmusic_tracks.json")
                     }
                     cloudTracks = loadedTracks
-                    status = loadedTracks.size.toString() + " Titel geladen."
-                    scanNotice = "OneDrive-Import abgeschlossen: ${cloudTracks.size} Musiktitel wurden geladen."
                     selectedTrackIds = emptySet()
+                    // Nach jeder erfolgreichen Datenbankaktualisierung Metadaten (Künstler/Album)
+                    // für fehlende Künstlerbilder und Album-Cover verwenden.
+                    artworkBusy = true
+                    artworkProgress = 0 to 0
+                    try {
+                        val artworkResult = artworkManager.fillMissing(loadedTracks) { done, total ->
+                            artworkProgress = done to total
+                        }
+                        status = "${loadedTracks.size} Titel geladen. ${artworkResult.artistsAdded} Künstlerbilder und ${artworkResult.albumsAdded} Album-Cover ergänzt."
+                        scanNotice = "OneDrive-Import abgeschlossen: ${loadedTracks.size} Musiktitel geladen. Metadatenbasierte Bildersuche abgeschlossen."
+                    } catch (artworkError: Exception) {
+                        status = "${loadedTracks.size} Titel geladen. Bildersuche fehlgeschlagen: ${artworkError.message ?: "Unbekannter Fehler"}"
+                        scanNotice = "OneDrive-Import abgeschlossen: ${loadedTracks.size} Titel geladen. Die Cover-Suche konnte nicht vollständig abgeschlossen werden."
+                    } finally {
+                        artworkBusy = false
+                    }
                 } catch (e: Exception) {
                     status = "Bibliothek konnte nicht geöffnet werden: " + (e.message ?: "")
                     scanNotice = "OneDrive-Import fehlgeschlagen: " + (e.message ?: "Bibliothek konnte nicht gelesen werden.")
@@ -2382,6 +2396,6 @@ private fun ScanCountText(
             delay(750)
         }
     }
-    val progressText = if (total > 0) "$count von $total$suffix" else count.toString() + suffix
+    val progressText = if (total > 0) "$count von $total$suffix" else "$count von …$suffix (Gesamtzahl wird ermittelt)"
     Text(progressText, color = color, style = style)
 }
