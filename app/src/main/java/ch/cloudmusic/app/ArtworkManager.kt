@@ -508,7 +508,7 @@ class ArtworkManager(context: Context) {
                 }
             }
             val id = bestId ?: continue
-            return "https://coverartarchive.org/release-group/$id/front-500"
+            return "https://coverartarchive.org/release-group/$id/front-1200"
         }
         return null
     }
@@ -560,7 +560,7 @@ class ArtworkManager(context: Context) {
                 candidate.artistScore * 0.15
         }.take(5)
         for (candidate in ranked) {
-            val url = "https://coverartarchive.org/release-group/" + candidate.id + "/front-500"
+            val url = "https://coverartarchive.org/release-group/" + candidate.id + "/front-1200"
             try {
                 val request = Request.Builder().url(url).head().header("User-Agent", "CloudMusic/0.4").build()
                 http.newCall(request).execute().use { if (it.isSuccessful) return url }
@@ -716,6 +716,14 @@ class ArtworkManager(context: Context) {
                 }
                 decoded = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options) ?: return false
                 val source = decoded!!
+                // Never replace an existing cover with a lower-resolution download.
+                if (target.isFile && target.length() > 0L) {
+                    val existingBounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                    BitmapFactory.decodeFile(target.absolutePath, existingBounds)
+                    val existingMax = maxOf(existingBounds.outWidth, existingBounds.outHeight)
+                    val incomingMax = maxOf(bounds.outWidth, bounds.outHeight)
+                    if (existingMax > 0 && incomingMax <= existingMax) return false
+                }
                 val maxSide = maxOf(source.width, source.height)
                 val scale = minOf(1f, 1200f / maxSide.toFloat())
                 val targetWidth = (source.width * scale).toInt().coerceAtLeast(1)
@@ -1306,14 +1314,22 @@ class AudiobookArtworkManager(context: Context) {
                 BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
                 if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return false
                 var sample = 1
-                while (maxOf(bounds.outWidth, bounds.outHeight) / sample > 1024) sample *= 2
+                while (maxOf(bounds.outWidth, bounds.outHeight) / sample > 2048) sample *= 2
                 val options = BitmapFactory.Options().apply {
                     inSampleSize = sample
                     inPreferredConfig = Bitmap.Config.RGB_565
                 }
                 decoded = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options) ?: return false
                 val source = decoded!!
-                val scale = minOf(1f, 768f / maxOf(source.width, source.height).toFloat())
+                // Never replace an existing cover with a lower-resolution download.
+                if (target.isFile && target.length() > 0L) {
+                    val existingBounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                    BitmapFactory.decodeFile(target.absolutePath, existingBounds)
+                    val existingMax = maxOf(existingBounds.outWidth, existingBounds.outHeight)
+                    val incomingMax = maxOf(bounds.outWidth, bounds.outHeight)
+                    if (existingMax > 0 && incomingMax <= existingMax) return false
+                }
+                val scale = minOf(1f, 1200f / maxOf(source.width, source.height).toFloat())
                 val width = (source.width * scale).toInt().coerceAtLeast(1)
                 val height = (source.height * scale).toInt().coerceAtLeast(1)
                 scaled = if (width == source.width && height == source.height) source
