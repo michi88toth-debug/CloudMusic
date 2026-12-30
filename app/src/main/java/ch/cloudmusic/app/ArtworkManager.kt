@@ -262,7 +262,7 @@ class ArtworkManager(context: Context) {
             if (results != null) {
                 for (i in 0 until results.length()) {
                     val item = results.optJSONObject(i) ?: continue
-                    if (candidates.maxOfOrNull { matchScore(item.optString("strArtist"), it) } ?: 0.0 < 0.82) continue
+                    if ((candidates.maxOfOrNull { matchScore(item.optString("strArtist"), it) } ?: 0.0) < 0.82) continue
                     val image = item.optString("strArtistThumb").takeIf { it.startsWith("https://") }
                         ?: item.optString("strArtistFanart").takeIf { it.startsWith("https://") }
                     if (image != null) return image
