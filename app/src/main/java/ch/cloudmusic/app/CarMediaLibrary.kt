@@ -15,14 +15,19 @@ import com.google.common.util.concurrent.SettableFuture
 import java.util.concurrent.Executors
 import org.json.JSONArray
 
-private data class CarTrack(val id: String, val name: String, val url: String) {
+private data class CarTrack(
+    val id: String, val name: String, val url: String,
+    val taggedArtist: String = "", val taggedAlbum: String = "", val taggedTitle: String = ""
+) {
     val path: String get() = name.substringBeforeLast(" · ", name)
-    val title: String get() = name.substringAfterLast(" · ", name).substringAfterLast("/")
+    val title: String get() = taggedTitle.takeIf { it.isNotBlank() }
+        ?: name.substringAfterLast(" · ", name).substringAfterLast("/")
     val artist: String get() {
+        if (taggedArtist.isNotBlank()) return taggedArtist
         val parts = path.split("/")
         return if (parts.size >= 2) parts[parts.size - 2] else parts.firstOrNull().orEmpty().ifBlank { "Unbekannter Interpret" }
     }
-    val album: String get() = path.substringAfterLast("/")
+    val album: String get() = taggedAlbum.takeIf { it.isNotBlank() } ?: path.substringAfterLast("/")
 }
 
 private data class CarResume(val bookKey: String, val trackId: String, val volumeKey: String, val positionMs: Long, val updatedAt: Long)
@@ -39,7 +44,7 @@ internal class TothifyCarLibrary(private val context: Context, private val audio
         return try {
             val file = context.getFileStreamPath(fileName)
             if (!file.exists()) return emptyList()
-            readTrackLibrary(context, fileName).map { CarTrack(it.id, it.name, it.streamUrl) }
+            readTrackLibrary(context, fileName).map { CarTrack(it.id, it.name, it.streamUrl, it.artist, it.album, it.title) }
         } catch (_: Exception) { emptyList() }
     }
 
