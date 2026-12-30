@@ -141,10 +141,9 @@ class ArtworkManager(context: Context) {
         withContext(Dispatchers.Main) { onProgress(0, total) }
         suspend fun reportProgress() {
             completed++
-            // Avoid forcing a full Compose recomposition for every single image.
-            if (completed % 8 == 0 && completed < total) {
-                withContext(Dispatchers.Main) { onProgress(completed, total) }
-            }
+            // Publish every completed lookup so the progress indicator never sits at zero
+            // while a small library or the first batch of covers is being processed.
+            withContext(Dispatchers.Main) { onProgress(completed, total) }
         }
         for (artist in artists) {
             try {
@@ -288,6 +287,17 @@ class ArtworkManager(context: Context) {
         var bestImage: String? = null
         var bestDate: String? = null
         var bestScore = 0.0
+
+        // Deezer's free artist catalogue is more reliable than a broad text search:
+        // resolve the artist first, then inspect that artist's own album catalogue.
+        // This avoids losing well-known albums because search ranking returned unrelated releases.
+        val deezerAlbum = searchDeezerArtistAlbums(artists, albums)
+        if (deezerAlbum != null) {
+            bestImage = deezerAlbum.first
+            bestDate = deezerAlbum.second
+            bestScore = 1.0
+        }
+
         for (query in queries) {
             val json = getJson("https://api.deezer.com/search/album?q=" + enc(query)) ?: continue
             val data = json.optJSONArray("data") ?: continue
@@ -360,6 +370,47 @@ class ArtworkManager(context: Context) {
             if (archiveImage != null) bestImage = archiveImage
         }
         return bestImage to bestDate
+    }
+
+    private fun searchDeezerArtistAlbums(
+        artists: List<String>,
+        albums: List<String>
+    ): Pair<String, String?>? {
+        for (artistName in artists) {
+            val search = getJson("https://api.deezer.com/search/artist?q=" + enc(artistName)) ?: continue
+            val data = search.optJSONArray("data") ?: continue
+            var artistId: String? = null
+            var artistScore = 0.0
+            for (i in 0 until data.length()) {
+                val item = data.optJSONObject(i) ?: continue
+                val score = artists.maxOfOrNull { matchScore(item.optString("name"), it) } ?: 0.0
+                if (score >= 0.82 && score > artistScore) {
+                    artistScore = score
+                    artistId = item.optString("id").takeIf { it.isNotBlank() }
+                }
+            }
+            val id = artistId ?: continue
+            val catalog = getJson("https://api.deezer.com/artist/$id/albums?limit=100") ?: continue
+            val items = catalog.optJSONArray("data") ?: continue
+            var best: Pair<String, String?>? = null
+            var bestScore = 0.0
+            for (i in 0 until items.length()) {
+                val item = items.optJSONObject(i) ?: continue
+                val title = item.optString("title")
+                val titleScore = albums.maxOfOrNull { matchScore(title, it) } ?: 0.0
+                if (titleScore < 0.78 || titleScore <= bestScore) continue
+                val cover = item.optString("cover_xl").takeIf { it.startsWith("https://") }
+                    ?: item.optString("cover_big").takeIf { it.startsWith("https://") }
+                    ?: item.optString("cover_medium").takeIf { it.startsWith("https://") }
+                    ?: continue
+                val date = item.optString("release_date")
+                    .takeIf { it.matches(Regex("\\d{4}-\\d{2}-\\d{2}")) }
+                best = cover to date
+                bestScore = titleScore
+            }
+            if (best != null) return best
+        }
+        return null
     }
 
     private fun searchMusicBrainzCover(artists: List<String>, albums: List<String>): String? {
@@ -853,9 +904,8 @@ class AudiobookArtworkManager(context: Context) {
                 }
             } finally {
                 completed++
-                if (completed % 8 == 0 && completed < total) {
-                    withContext(Dispatchers.Main) { onProgress(completed, total) }
-                }
+                // Update the audiobook cover-search progress after each book.
+                withContext(Dispatchers.Main) { onProgress(completed, total) }
             }
         }
         // Publish 100% only once every book lookup and cover write has returned.
