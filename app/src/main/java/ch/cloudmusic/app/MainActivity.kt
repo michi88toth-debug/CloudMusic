@@ -193,6 +193,7 @@ fun PlayerScreen() {
     var current by remember { mutableStateOf("Noch kein Song ausgewählt") }
     var controller by remember { mutableStateOf<MediaController?>(null) }
     var busy by remember { mutableStateOf(false) }
+    var scanCount by remember { mutableIntStateOf(0) }
     var searchQuery by remember { mutableStateOf("") }
     var debouncedSearchQuery by remember { mutableStateOf("") }
     LaunchedEffect(searchQuery) {
@@ -402,6 +403,7 @@ fun PlayerScreen() {
             val running = scanPrefs.getBoolean("running", false)
             val finished = scanPrefs.getBoolean("finished", false)
             val scanStatus = scanPrefs.getString("status", null)
+            scanCount = scanPrefs.getInt("count", 0)
             if (running) observedRunning = true
             // Playergetrennter Scan-Status wird direkt aus den jeweiligen Einstellungen angezeigt.
             if (finished) {
@@ -601,6 +603,7 @@ fun PlayerScreen() {
             return
         }
         val scanPrefsName = if (isAudiobook) "cm_audiobook_scan" else "cm_scan"
+        scanCount = 0
         ctx.getSharedPreferences(scanPrefsName, 0).edit()
             .putBoolean("running", true).putBoolean("finished", false)
             .putInt("count", 0).putString("status", "Datenbank wird aktualisiert …").apply()
@@ -1809,7 +1812,7 @@ fun PlayerScreen() {
                                     Column(Modifier.fillMaxWidth().padding(14.dp)) {
                                         Text("OneDrive-Scan läuft …", color = Color.White)
                                         LinearProgressIndicator(Modifier.fillMaxWidth(), color = Color(0xFF1ED760))
-                                        Text(prefs.getInt("count", 0).toString() + " Titel gefunden", color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
+                                        Text(scanCount.toString() + " Titel gefunden", color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
                                     }
                                 }
                             }
