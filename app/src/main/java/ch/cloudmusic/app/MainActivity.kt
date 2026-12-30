@@ -1377,7 +1377,7 @@ fun PlayerScreen() {
                                 }
                                 val readyHeaderImage = folderHeaderImage
                                 if (readyHeaderImage != null && readyHeaderImage.exists() && readyHeaderImage.length() > 0L) {
-                                    ArtworkImage(readyHeaderImage, Modifier.size(150.dp), CircleShape, folderName.take(1).uppercase())
+                                    ArtworkImage(readyHeaderImage, Modifier.size(150.dp), RoundedCornerShape(12.dp), folderName.take(1).uppercase())
                                 } else {
                                     Surface(Modifier.size(150.dp), shape = RoundedCornerShape(12.dp), color = Color(0xFF1B2922)) {
                                         Box(contentAlignment = androidx.compose.ui.Alignment.Center) {
@@ -1439,7 +1439,7 @@ fun PlayerScreen() {
                                         ) {
                                             val readyFolderImage = folderImage
                                             if (readyFolderImage != null && readyFolderImage.exists() && readyFolderImage.length() > 0L) {
-                                                ArtworkImage(readyFolderImage, Modifier.size(94.dp), CircleShape, folder.take(1).uppercase())
+                                                ArtworkImage(readyFolderImage, Modifier.size(94.dp), RoundedCornerShape(12.dp), folder.take(1).uppercase())
                                             } else {
                                                 Surface(Modifier.size(94.dp), shape = RoundedCornerShape(12.dp), color = Color(0xFF1B2922)) {
                                                     Box(contentAlignment = androidx.compose.ui.Alignment.Center) {
@@ -1470,7 +1470,7 @@ fun PlayerScreen() {
                                         val folderAlbum = firstTrack?.let { albumOf(it) }.orEmpty()
                                         val folderArtwork = if (folderArtist.isNotBlank() && folderAlbum.isNotBlank()) artworkManager.albumFile(folderArtist, folderAlbum) else null
                                         if (folderArtwork != null && folderArtwork.exists() && folderArtwork.length() > 0L) {
-                                            ArtworkImage(folderArtwork, Modifier.size(176.dp), CircleShape, "♪")
+                                            ArtworkImage(folderArtwork, Modifier.size(176.dp), RoundedCornerShape(12.dp), "♪")
                                         } else {
                                             Surface(Modifier.size(176.dp), shape = RoundedCornerShape(12.dp), color = Color(0xFF1B2922)) {
                                                 Box(contentAlignment = androidx.compose.ui.Alignment.Center) {
@@ -1546,7 +1546,7 @@ fun PlayerScreen() {
                         }
                         if (selectedArtistAlbum == null) {
                             Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()).padding(bottom = 112.dp), horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally) {
-                                ArtworkImage(artworkManager.artistFile(artist), Modifier.size(150.dp), CircleShape, artist.take(1).uppercase())
+                                ArtworkImage(artworkManager.artistFile(artist), Modifier.size(150.dp), RoundedCornerShape(12.dp), artist.take(1).uppercase())
                                 Spacer(Modifier.height(14.dp))
                                 Text(artist, color = Color.White, style = MaterialTheme.typography.headlineLarge)
                                 Text("${albums.size} Alben · ${artistTracks.size} Titel", color = Color.LightGray)
@@ -1556,7 +1556,7 @@ fun PlayerScreen() {
                                 Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                                     albums.forEach { album ->
                                         Column(Modifier.width(112.dp).combinedClickable(onClick = { selectedArtistAlbum = album }, onLongClick = { selectedAlbumForPlaylist = album to artistTracks.filter { albumOf(it) == album }.map { it.id } }), horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally) {
-                                            ArtworkImage(artworkManager.albumFile(artist, album), Modifier.size(94.dp), CircleShape, "♪")
+                                            ArtworkImage(artworkManager.albumFile(artist, album), Modifier.size(94.dp), RoundedCornerShape(12.dp), "♪")
                                             Spacer(Modifier.height(7.dp))
                                             Text(album, color = Color.White, modifier = Modifier.height(54.dp), maxLines = 3, minLines = 3, textAlign = androidx.compose.ui.text.style.TextAlign.Center, style = MaterialTheme.typography.bodySmall, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                                         }
@@ -1570,7 +1570,7 @@ fun PlayerScreen() {
                                 item {
                                     Column(Modifier.fillMaxWidth(), horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally) {
                                         Spacer(Modifier.height(10.dp))
-                                        ArtworkImage(artworkManager.albumFile(artist, album), Modifier.size(176.dp), CircleShape, "♪")
+                                        ArtworkImage(artworkManager.albumFile(artist, album), Modifier.size(176.dp), RoundedCornerShape(12.dp), "♪")
                                         Spacer(Modifier.height(14.dp))
                                         Text(album, color = Color.White, style = MaterialTheme.typography.headlineSmall, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                                         Spacer(Modifier.height(4.dp))
@@ -1616,7 +1616,7 @@ fun PlayerScreen() {
                                 Row(Modifier.fillMaxWidth().horizontalScroll(recentArtistsRowState), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                                     recentArtists.take(20).forEach { artist ->
                                         Column(Modifier.width(88.dp).combinedClickable(onClick = { selectedArtist = artist; selectedArtistAlbum = null }, onLongClick = { recentArtistToRemove = artist }), horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally) {
-                                            ArtworkImage(artworkManager.artistFile(artist), Modifier.size(76.dp), CircleShape, artist.take(1).uppercase())
+                                            ArtworkImage(artworkManager.artistFile(artist), Modifier.size(76.dp), RoundedCornerShape(12.dp), artist.take(1).uppercase())
                                             Spacer(Modifier.height(6.dp)); Text(artist, color = Color.White, modifier = Modifier.height(54.dp), maxLines = 3, style = MaterialTheme.typography.bodySmall, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                                         }
                                     }
@@ -1626,7 +1626,7 @@ fun PlayerScreen() {
                                 Row(Modifier.fillMaxWidth().horizontalScroll(favoriteArtistsRowState), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                                     favoriteArtists.sortedBy { it.lowercase() }.forEach { artist ->
                                         Column(Modifier.width(82.dp).clickable { selectedArtist = artist; selectedArtistAlbum = null }, horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally) {
-                                            ArtworkImage(artworkManager.artistFile(artist), Modifier.size(76.dp), CircleShape, artist.take(1).uppercase())
+                                            ArtworkImage(artworkManager.artistFile(artist), Modifier.size(76.dp), RoundedCornerShape(12.dp), artist.take(1).uppercase())
                                             Spacer(Modifier.height(5.dp)); Text(artist, color = Color.White, modifier = Modifier.height(54.dp), maxLines = 3, style = MaterialTheme.typography.bodySmall, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                                         }
                                     }
@@ -1637,7 +1637,7 @@ fun PlayerScreen() {
                                         val artistName = key.substringBefore("|||")
                                         val albumName = key.substringAfter("|||", "")
                                         Column(Modifier.width(82.dp).clickable { selectedArtist = artistName; selectedArtistAlbum = albumName; homeTab = 2 }, horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally) {
-                                            ArtworkImage(artworkManager.albumFile(artistName, albumName), Modifier.size(76.dp), CircleShape, "♪")
+                                            ArtworkImage(artworkManager.albumFile(artistName, albumName), Modifier.size(76.dp), RoundedCornerShape(12.dp), "♪")
                                             Spacer(Modifier.height(5.dp)); Text(albumName, color = Color.White, modifier = Modifier.height(54.dp), maxLines = 3, style = MaterialTheme.typography.bodySmall, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                                         }
                                     }
@@ -1944,7 +1944,7 @@ fun PlayerScreen() {
                                                 }
                                                 val readyFolderImage = folderImage
                                                 if (readyFolderImage != null && readyFolderImage.exists() && readyFolderImage.length() > 0L) {
-                                                    ArtworkImage(readyFolderImage, Modifier.size(76.dp), CircleShape, folder.take(1).uppercase())
+                                                    ArtworkImage(readyFolderImage, Modifier.size(76.dp), RoundedCornerShape(12.dp), folder.take(1).uppercase())
                                                 } else {
                                                     Surface(Modifier.size(76.dp), color = Color(0xFF1B2922), shape = RoundedCornerShape(12.dp)) {
                                                         Box(contentAlignment = androidx.compose.ui.Alignment.Center) {
@@ -1966,7 +1966,7 @@ fun PlayerScreen() {
                                         val artist = artistOf(firstTrack)
                                         val album = albumOf(firstTrack)
                                         Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-                                            ArtworkImage(artworkManager.albumFile(artist, album), Modifier.size(88.dp), CircleShape, "♫")
+                                            ArtworkImage(artworkManager.albumFile(artist, album), Modifier.size(88.dp), RoundedCornerShape(12.dp), "♫")
                                             Spacer(Modifier.width(12.dp))
                                             Column {
                                                 Text(album, color = Color.White, style = MaterialTheme.typography.titleMedium)
@@ -2026,7 +2026,7 @@ fun PlayerScreen() {
                                     LazyRow(Modifier.fillMaxWidth(), state = artistRowState, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                                         itemsIndexed(musicIndex.artists, key = { _, artist -> artist }) { _, artist ->
                                             Column(Modifier.width(88.dp).clickable { selectedArtist = artist }, horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally) {
-                                                ArtworkImage(artworkManager.artistFile(artist), Modifier.size(76.dp), CircleShape, artist.take(1).uppercase())
+                                                ArtworkImage(artworkManager.artistFile(artist), Modifier.size(76.dp), RoundedCornerShape(12.dp), artist.take(1).uppercase())
                                                 Spacer(Modifier.height(6.dp)); Text(artist, color = Color.White, modifier = Modifier.height(54.dp), maxLines = 3, style = MaterialTheme.typography.bodySmall, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                                             }
                                         }
