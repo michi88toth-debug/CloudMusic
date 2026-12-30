@@ -247,12 +247,13 @@ class LibraryScanService : Service() {
         jobScope.launch {
             val prefs = getSharedPreferences(prefsName, MODE_PRIVATE)
             prefs.edit().putBoolean("running", true).putBoolean("finished", false)
-                .putString("status", "Bibliothek wird durchsucht …").putInt("count", 0).apply()
+                .putString("status", "Bibliothek wird durchsucht …").putInt("count", 0).putInt("total", 0).apply()
             try {
-                val tracks = OneDriveClient(this@LibraryScanService).loadTracks(folderId, folderName) { count ->
-                    prefs.edit().putInt("count", count).putString("status", count.toString() + " Titel gefunden …").apply()
-                    if (count % 25 == 0) {
-                        getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID, makeNotification(count.toString() + " Titel gefunden …"))
+                val tracks = OneDriveClient(this@LibraryScanService).loadTracks(folderId, folderName) { count, total ->
+                    prefs.edit().putInt("count", count).putInt("total", total)
+                        .putString("status", "$count von $total Titeln gefunden …").apply()
+                    if (count == 0 || count % 25 == 0) {
+                        getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID, makeNotification("$count von $total Titeln gefunden …"))
                     }
                 }
                 // Never replace a working library with an empty result caused by selecting
@@ -287,7 +288,8 @@ class LibraryScanService : Service() {
                     writer.write("]")
                 }
                 prefs.edit().putBoolean("running", false).putBoolean("finished", true)
-                    .putInt("count", tracks.size).putString("status", tracks.size.toString() + " Titel geladen.").apply()
+                    .putInt("count", tracks.size).putInt("total", tracks.size)
+                    .putString("status", "${tracks.size} von ${tracks.size} Titeln geladen.").apply()
                 getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID, makeNotification(tracks.size.toString() + " Titel geladen"))
             } catch (e: Exception) {
                 val detail = e.javaClass.simpleName + ": " + (e.message ?: "keine Fehlermeldung")
