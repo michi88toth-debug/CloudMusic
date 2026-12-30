@@ -214,7 +214,7 @@ class OneDriveClient(private val context: Context) {
                     val name = item.optString("name")
                     if (id.isBlank() || !seen.add(id)) continue
                     if (item.has("folder")) {
-                        pending.add("https://graph.microsoft.com/v1.0/me/drive/items/$id/children?%24top=200&%24select=id,name,file,folder,audio" to "$folderPath/$name")
+                        pending.add("https://graph.microsoft.com/v1.0/me/drive/items/$id/children?%24top=200" to "$folderPath/$name")
                     } else if (name.substringAfterLast('.', "").lowercase() in audioExtensions) {
                         scannedAudioFiles++
                         onProgress(scannedAudioFiles, totalAudioFiles)
