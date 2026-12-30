@@ -553,7 +553,7 @@ class ArtworkManager(context: Context) {
             listOf(
                 candidate,
                 candidate.replace(
-                    Regex("""(?i)^\\s*(?:die\\s+drei\\s+(?:fragezeichen|\\?{3})|drei\\s+fragezeichen)\\s*[-–—|:]?\\s*"""),
+                    Regex("""(?i)^\s*(?:die\s+drei\s+(?:fragezeichen|\?{3})|drei\s+fragezeichen)\s*[-–—|:]?\s*"""),
                     ""
                 )
             )
