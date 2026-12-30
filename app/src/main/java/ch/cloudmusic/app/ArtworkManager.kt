@@ -675,11 +675,13 @@ class ArtworkManager(context: Context) {
         track.name.substringBeforeLast(" · ", "").split("/").filter { it.isNotBlank() }
             .dropWhile { it.equals("Sound", true) }
 
-    private fun artistOf(track: CloudTrack): String {
-        val folders = musicFolders(track)
-        return if (folders.size >= 2) folders[folders.size - 2] else folders.firstOrNull().orEmpty()
-    }
-    private fun albumOf(track: CloudTrack): String = musicFolders(track).lastOrNull().orEmpty()
+    private fun artistOf(track: CloudTrack): String =
+        track.artist.trim().takeIf { it.isNotBlank() } ?: run {
+            val folders = musicFolders(track)
+            if (folders.size >= 2) folders[folders.size - 2] else folders.firstOrNull().orEmpty()
+        }
+    private fun albumOf(track: CloudTrack): String =
+        track.album.trim().takeIf { it.isNotBlank() } ?: musicFolders(track).lastOrNull().orEmpty()
     private fun artistSearchName(value: String): String {
         val compact = value.trim()
         // Preserve the canonical series name when episode metadata is appended to it.
