@@ -4,7 +4,7 @@ name: CloudMusic Projekt-Backup
 on:
   push:
     branches:
-      - cloudmusic
+      - main
     paths:
       - .github/workflows/cloudmusic-source-backup.yml
   workflow_dispatch:
