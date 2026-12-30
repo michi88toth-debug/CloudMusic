@@ -106,6 +106,9 @@ class ArtworkManager(context: Context) {
             }
         } catch (_: Exception) { }
     }
+    // Reuse each artist catalogue across all albums in one ArtworkManager session.
+    private val deezerArtistCatalogCache = mutableMapOf<String, List<JSONObject>>()
+
     private val http = OkHttpClient.Builder()
         .connectTimeout(8, TimeUnit.SECONDS)
         .readTimeout(12, TimeUnit.SECONDS)
@@ -376,26 +379,50 @@ class ArtworkManager(context: Context) {
         artists: List<String>,
         albums: List<String>
     ): Pair<String, String?>? {
+        var best: Pair<String, String?>? = null
+        var bestScore = 0.0
+
         for (artistName in artists) {
-            val search = getJson("https://api.deezer.com/search/artist?q=" + enc(artistName)) ?: continue
-            val data = search.optJSONArray("data") ?: continue
-            var artistId: String? = null
-            var artistScore = 0.0
-            for (i in 0 until data.length()) {
-                val item = data.optJSONObject(i) ?: continue
-                val score = artists.maxOfOrNull { matchScore(item.optString("name"), it) } ?: 0.0
-                if (score >= 0.82 && score > artistScore) {
-                    artistScore = score
-                    artistId = item.optString("id").takeIf { it.isNotBlank() }
+            val cacheKey = normal(artistName)
+            val catalogItems = deezerArtistCatalogCache[cacheKey] ?: run {
+                val search = getJson("https://api.deezer.com/search/artist?q=" + enc(artistName))
+                val data = search?.optJSONArray("data")
+                var artistId: String? = null
+                var artistScore = 0.0
+                if (data != null) {
+                    for (i in 0 until data.length()) {
+                        val item = data.optJSONObject(i) ?: continue
+                        val score = artists.maxOfOrNull { matchScore(item.optString("name"), it) } ?: 0.0
+                        if (score >= 0.82 && score > artistScore) {
+                            artistScore = score
+                            artistId = item.optString("id").takeIf { it.isNotBlank() }
+                        }
+                    }
                 }
+                val id = artistId
+                val loaded = mutableListOf<JSONObject>()
+                if (id != null) {
+                    // Deezer pages artist catalogues in batches of 100. Fetch subsequent
+                    // pages as well; large discographies must not silently stop at page one.
+                    var index = 0
+                    val pageSize = 100
+                    while (index < 500) {
+                        val page = getJson("https://api.deezer.com/artist/$id/albums?limit=$pageSize&index=$index")
+                            ?: break
+                        val pageItems = page.optJSONArray("data") ?: break
+                        if (pageItems.length() == 0) break
+                        for (i in 0 until pageItems.length()) {
+                            pageItems.optJSONObject(i)?.let { loaded.add(it) }
+                        }
+                        if (pageItems.length() < pageSize) break
+                        index += pageSize
+                    }
+                }
+                deezerArtistCatalogCache[cacheKey] = loaded
+                loaded
             }
-            val id = artistId ?: continue
-            val catalog = getJson("https://api.deezer.com/artist/$id/albums?limit=100") ?: continue
-            val items = catalog.optJSONArray("data") ?: continue
-            var best: Pair<String, String?>? = null
-            var bestScore = 0.0
-            for (i in 0 until items.length()) {
-                val item = items.optJSONObject(i) ?: continue
+
+            for (item in catalogItems) {
                 val title = item.optString("title")
                 val titleScore = albums.maxOfOrNull { matchScore(title, it) } ?: 0.0
                 if (titleScore < 0.78 || titleScore <= bestScore) continue
@@ -408,9 +435,8 @@ class ArtworkManager(context: Context) {
                 best = cover to date
                 bestScore = titleScore
             }
-            if (best != null) return best
         }
-        return null
+        return best
     }
 
     private fun searchMusicBrainzCover(artists: List<String>, albums: List<String>): String? {
