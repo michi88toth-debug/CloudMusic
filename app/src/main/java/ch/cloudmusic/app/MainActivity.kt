@@ -1748,7 +1748,7 @@ fun PlayerScreen() {
                                             val results = musicIndex.artists.filter { it.contains(debouncedSearchQuery, true) }
                                             itemsIndexed(results) { _, artist ->
                                                 Row(Modifier.fillMaxWidth().clickable { selectedArtist = artist; selectedArtistAlbum = null }.padding(10.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-                                                    Surface(Modifier.size(44.dp), shape = CircleShape, color = Color(0xFF294B36)) { Box(contentAlignment = androidx.compose.ui.Alignment.Center) { Text(artist.take(1).uppercase(), color = Color(0xFF1ED760)) } }
+                                                    Surface(Modifier.size(44.dp), shape = RoundedCornerShape(12.dp), color = Color(0xFF294B36)) { Box(contentAlignment = androidx.compose.ui.Alignment.Center) { Text(artist.take(1).uppercase(), color = Color(0xFF1ED760)) } }
                                                     Spacer(Modifier.width(12.dp)); Text(artist, color = Color.White)
                                                 }
                                             }
@@ -1772,7 +1772,7 @@ fun PlayerScreen() {
                                             itemsIndexed(results) { _, entry ->
                                                 val artist = entry.first.first; val album = entry.first.second
                                                 Row(Modifier.fillMaxWidth().clickable { selectedArtist = artist; selectedArtistAlbum = album }.padding(10.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-                                                    Surface(Modifier.size(44.dp), shape = CircleShape, color = Color(0xFF294B36)) { Box(contentAlignment = androidx.compose.ui.Alignment.Center) { Icon(Icons.Default.Album, null, tint = Color(0xFF1ED760)) } }
+                                                    Surface(Modifier.size(44.dp), shape = RoundedCornerShape(12.dp), color = Color(0xFF294B36)) { Box(contentAlignment = androidx.compose.ui.Alignment.Center) { Icon(Icons.Default.Album, null, tint = Color(0xFF1ED760)) } }
                                                     Spacer(Modifier.width(12.dp)); Column { Text(album, color = Color.White); Text(artist, color = Color.LightGray, style = MaterialTheme.typography.bodySmall) }
                                                 }
                                             }
