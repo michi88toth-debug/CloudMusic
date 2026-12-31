@@ -96,6 +96,10 @@ class ArtworkScanService : Service() {
                 }
                 input.delete()
                 finish(summary)
+            } catch (e: OutOfMemoryError) {
+                // Do not let a memory exhaustion silently kill the foreground service.
+                // The compact-catalogue changes should prevent this; this is a final guard.
+                finish("Bildersuche wegen zu hohem Speicherverbrauch gestoppt. Bitte App neu öffnen und den Scan erneut starten.")
             } catch (e: Exception) {
                 finish("Bildersuche unterbrochen: ${e.message ?: "Unbekannter Fehler"}. Erneut starten setzt bei noch fehlenden Bildern fort.")
             }
