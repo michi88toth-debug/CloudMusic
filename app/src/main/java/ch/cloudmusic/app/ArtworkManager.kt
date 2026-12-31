@@ -155,7 +155,7 @@ class ArtworkManager(context: Context) {
         val albums = LinkedHashSet<Pair<String, String>>()
         val trackTitlesByAlbum = LinkedHashMap<Pair<String, String>, LinkedHashSet<String>>()
         val albumFolderNamesByAlbum = LinkedHashMap<Pair<String, String>, LinkedHashSet<String>>()
-        val representativeTracksByAlbum = LinkedHashMap<Pair<String, String>, CloudTrack>()
+        val tracksByAlbum = LinkedHashMap<Pair<String, String>, MutableList<CloudTrack>>()
         tracks.forEach { track ->
             val artist = artistOf(track)
             val album = albumOf(track)
@@ -163,7 +163,7 @@ class ArtworkManager(context: Context) {
             if (artist.isNotBlank() && album.isNotBlank()) {
                 val albumKey = artist to album
                 albums.add(albumKey)
-                representativeTracksByAlbum.putIfAbsent(albumKey, track)
+                tracksByAlbum.getOrPut(albumKey) { mutableListOf() }.add(track)
                 val rawTitle = track.title.ifBlank { track.name.substringAfterLast('/').substringBeforeLast('.') }.trim()
                 if (rawTitle.isNotBlank() && rawTitle.any(Char::isLetter)) trackTitlesByAlbum.getOrPut(albumKey) { LinkedHashSet() }.add(rawTitle)
                 val folderAlbum = musicFolders(track).lastOrNull().orEmpty().trim()
@@ -211,7 +211,7 @@ class ArtworkManager(context: Context) {
                         artist, album,
                         trackTitlesByAlbum[artist to album].orEmpty().toList(),
                         albumFolderNamesByAlbum[artist to album].orEmpty().toList(),
-                        representativeTracksByAlbum[artist to album]
+                        tracksByAlbum[artist to album].orEmpty()
                     )
                     metadata.second?.let { date ->
                         releaseDates[key(artist + "|||" + album)] = date
@@ -326,7 +326,7 @@ class ArtworkManager(context: Context) {
 
     private suspend fun searchAlbumMetadata(
         artist: String, album: String, trackTitles: List<String>, folderAlbumNames: List<String>,
-        representativeTrack: CloudTrack? = null
+        albumTracks: List<CloudTrack> = emptyList()
     ): Pair<String?, String?> {
         // Keep the user's original names for storage/display, but search with
         // several normalized variants so years and edition labels don't block matches.
@@ -475,16 +475,14 @@ class ArtworkManager(context: Context) {
         if (bestImage == null && trackTitles.isNotEmpty()) {
             bestImage = searchMusicBrainzTrackCover(artists, albums, trackTitles)
         }
-        // Acoustic fingerprint fallback: only run after all catalogue text searches failed.
-        // One representative track per album is decoded, never the full 44k-track library.
-        if (bestImage == null && representativeTrack != null) {
-            val acoustic = AcoustIdArtworkResolver.resolve(
-                appContext, representativeTrack.id, representativeTrack.streamUrl,
-                artist, album, albums, artists
+        // Acoustic fingerprint fallback: sample several distinct tracks from this album.
+        // A single shared song cannot decide the artwork: at least two independent
+        // track lookups must agree on the same normalized release title.
+        if (bestImage == null && albumTracks.isNotEmpty()) {
+            val acoustic = AcoustIdArtworkResolver.resolveAlbum(
+                appContext, albumTracks, artist, album, albums, artists
             )
             if (acoustic != null) {
-                // AcoustID identifies the actual release title. Re-query the high-resolution
-                // catalogues with that corrected title before falling back to the archive image.
                 val identifiedTitle = acoustic.second
                 val deezerRetry = searchDeezerArtistAlbums(artists, listOf(identifiedTitle))
                 val itunesRetry = searchIdentifiedItunesCover(artists, identifiedTitle)
