@@ -1374,13 +1374,35 @@ fun PlayerScreen() {
                     val folderName = selectedPath.substringAfterLast("/")
                     val folderPaths = musicIndex.folderPaths
                     val prefix = "$selectedPath/"
-                    val childFolders = remember(folderPaths, selectedPath, musicIndex.tracksByFolder, artworkNotice, artworkBusy) {
-                        folderPaths.filter { it.startsWith(prefix) }
-                            .mapNotNull { path -> path.removePrefix(prefix).substringBefore("/").takeIf { it.isNotBlank() } }
-                            .distinct()
-                            .sortedWith(compareByDescending<String> { folder ->
-                                folderReleaseDate("$selectedPath/$folder") ?: ""
-                            }.thenBy { it.lowercase() })
+                    val folderTracksSnapshot = musicIndex.tracksByFolder
+                    val childFolders by produceState(
+                        initialValue = emptyList<String>(),
+                        folderPaths,
+                        selectedPath,
+                        folderTracksSnapshot,
+                        artworkNotice,
+                        artworkBusy
+                    ) {
+                        value = withContext(Dispatchers.Default) {
+                            val children = folderPaths.asSequence()
+                                .filter { it.startsWith(prefix) }
+                                .mapNotNull { path -> path.removePrefix(prefix).substringBefore("/").takeIf { it.isNotBlank() } }
+                                .distinct()
+                                .toList()
+                            val releaseDates = children.associateWith { folder ->
+                                val childPath = "$selectedPath/$folder"
+                                val childPrefix = "$childPath/"
+                                folderPaths.asSequence()
+                                    .filter { it == childPath || it.startsWith(childPrefix) }
+                                    .flatMap { path -> folderTracksSnapshot[path].orEmpty().asSequence() }
+                                    .mapNotNull { track -> artworkManager.releaseDate(artistOf(track), albumOf(track)) }
+                                    .maxOrNull().orEmpty()
+                            }
+                            children.sortedWith(
+                                compareByDescending<String> { releaseDates[it].orEmpty() }
+                                    .thenBy { it.lowercase() }
+                            )
+                        }
                     }
                     val tracksInFolder = musicIndex.tracksByFolder[selectedPath].orEmpty().sortedBy { it.name.lowercase() }
                     val descendantTracks = tracksInFolderTree(selectedPath)
