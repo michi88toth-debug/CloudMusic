@@ -677,14 +677,24 @@ fun PlayerScreen() {
         val tracksByArtist: Map<String, List<CloudTrack>> = emptyMap(),
         val albumEntries: List<Pair<String, String>> = emptyList(),
         val folderPaths: List<String> = emptyList(),
-        val tracksByFolder: Map<String, List<CloudTrack>> = emptyMap(),
-        val tracksByFolderTree: Map<String, List<CloudTrack>> = emptyMap()
+        val tracksByFolder: Map<String, List<CloudTrack>> = emptyMap()
     )
     var musicIndex by remember { mutableStateOf(MusicIndex()) }
     // Sortiere Ordner anhand des neuesten Veröffentlichungsdatums ihrer enthaltenen Alben.
     // So folgen Künstlerordner und Albumordner derselben chronologischen Logik wie die Albumansicht.
+    // Descendant tracks are resolved only for the folder currently needed.
+    // Do not retain a copy of every track in every ancestor folder: that
+    // multiplies index memory usage for deep OneDrive folder trees.
+    fun tracksInFolderTree(path: String): List<CloudTrack> {
+        val prefix = "$path/"
+        return musicIndex.folderPaths.asSequence()
+            .filter { it == path || it.startsWith(prefix) }
+            .flatMap { folder -> musicIndex.tracksByFolder[folder].orEmpty().asSequence() }
+            .distinctBy { it.id }
+            .toList()
+    }
     fun folderReleaseDate(path: String): String? =
-        musicIndex.tracksByFolderTree[path].orEmpty().asSequence()
+        tracksInFolderTree(path).asSequence()
             .mapNotNull { track -> artworkManager.releaseDate(artistOf(track), albumOf(track)) }
             .maxOrNull()
     LaunchedEffect(cloudTracks) {
@@ -696,16 +706,11 @@ fun PlayerScreen() {
                     .distinct().map { artist to it }.toList()
             }.sortedBy { it.second.lowercase() }
             val exactFolders = linkedMapOf<String, MutableList<CloudTrack>>()
-            val folderTrees = linkedMapOf<String, MutableList<CloudTrack>>()
             snapshot.forEach { track ->
                 val parts = musicFolders(track)
                 if (parts.isNotEmpty()) {
                     val fullPath = parts.joinToString("/")
                     exactFolders.getOrPut(fullPath) { mutableListOf() }.add(track)
-                    for (depth in 1..parts.size) {
-                        val prefix = parts.take(depth).joinToString("/")
-                        folderTrees.getOrPut(prefix) { mutableListOf() }.add(track)
-                    }
                 }
             }
             MusicIndex(
@@ -714,8 +719,7 @@ fun PlayerScreen() {
                 tracksByArtist = byArtist,
                 albumEntries = albumPairs,
                 folderPaths = exactFolders.keys.sortedBy { it.lowercase() },
-                tracksByFolder = exactFolders.mapValues { (_, tracks) -> tracks.sortedBy { it.name.lowercase() } },
-                tracksByFolderTree = folderTrees.mapValues { (_, tracks) -> tracks.distinctBy { it.id } }
+                tracksByFolder = exactFolders.mapValues { (_, tracks) -> tracks.sortedBy { it.name.lowercase() } }
             )
         }
         musicIndex = built
@@ -1370,7 +1374,7 @@ fun PlayerScreen() {
                     val folderName = selectedPath.substringAfterLast("/")
                     val folderPaths = musicIndex.folderPaths
                     val prefix = "$selectedPath/"
-                    val childFolders = remember(folderPaths, selectedPath, musicIndex.tracksByFolderTree, artworkNotice, artworkBusy) {
+                    val childFolders = remember(folderPaths, selectedPath, musicIndex.tracksByFolder, artworkNotice, artworkBusy) {
                         folderPaths.filter { it.startsWith(prefix) }
                             .mapNotNull { path -> path.removePrefix(prefix).substringBefore("/").takeIf { it.isNotBlank() } }
                             .distinct()
@@ -1379,7 +1383,7 @@ fun PlayerScreen() {
                             }.thenBy { it.lowercase() })
                     }
                     val tracksInFolder = musicIndex.tracksByFolder[selectedPath].orEmpty().sortedBy { it.name.lowercase() }
-                    val descendantTracks = musicIndex.tracksByFolderTree[selectedPath].orEmpty()
+                    val descendantTracks = tracksInFolderTree(selectedPath)
                     val folderOfflineKey = "music_folder:" + selectedPath
                     val hasSubfolders = childFolders.isNotEmpty()
                     Column(Modifier.weight(1f).fillMaxWidth()) {
@@ -1469,7 +1473,7 @@ fun PlayerScreen() {
                                             }
                                         }
                                         Column(
-                                            Modifier.width(112.dp).combinedClickable(onClick = { selectedMusicFolder = childPath }, onLongClick = { selectedAlbumForPlaylist = folder to musicIndex.tracksByFolderTree[childPath].orEmpty().map { it.id } }),
+                                            Modifier.width(112.dp).combinedClickable(onClick = { selectedMusicFolder = childPath }, onLongClick = { selectedAlbumForPlaylist = folder to tracksInFolderTree(childPath).map { it.id } }),
                                             horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally
                                         ) {
                                             val readyFolderImage = folderImage
@@ -1943,12 +1947,12 @@ fun PlayerScreen() {
                                 val selectedPath = selectedMusicFolder.orEmpty()
                                 val folderPaths = musicIndex.folderPaths
                                 val prefix = if (selectedPath.isBlank()) "" else "$selectedPath/"
-                                val folderTreeSnapshot = musicIndex.tracksByFolderTree
+                                val folderTracksSnapshot = musicIndex.tracksByFolder
                                 val childFolders by produceState(
                                     initialValue = emptyList<String>(),
                                     folderPaths,
                                     selectedPath,
-                                    folderTreeSnapshot
+                                    folderTracksSnapshot
                                 ) {
                                     value = withContext(Dispatchers.Default) {
                                         val children = folderPaths.asSequence()
@@ -1963,7 +1967,10 @@ fun PlayerScreen() {
                                         } else {
                                             // Calculate each child folder's newest release date exactly once.
                                             val releaseDates = children.associateWith { folder ->
-                                                folderTreeSnapshot["$selectedPath/$folder"].orEmpty().asSequence()
+                                                val childPrefix = "$selectedPath/$folder/"
+                                                folderPaths.asSequence()
+                                                    .filter { it == "$selectedPath/$folder" || it.startsWith(childPrefix) }
+                                                    .flatMap { folderTracksSnapshot[it].orEmpty().asSequence() }
                                                     .mapNotNull { track -> artworkManager.releaseDate(artistOf(track), albumOf(track)) }
                                                     .maxOrNull().orEmpty()
                                             }
