@@ -9,7 +9,6 @@ set(KISSFFT_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/chromaprint-src/src/3rdparty/kissf
 include(FetchContent)
 FetchContent_Declare(chromaprint
     URL https://github.com/acoustid/chromaprint/archive/refs/tags/v1.5.1.tar.gz
-    DOWNLOAD_EXTRACT_TIMESTAMP TRUE
     SOURCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/chromaprint-src")
 FetchContent_MakeAvailable(chromaprint)
 add_library(tothify_fingerprint SHARED chromaprint_jni.cpp)
