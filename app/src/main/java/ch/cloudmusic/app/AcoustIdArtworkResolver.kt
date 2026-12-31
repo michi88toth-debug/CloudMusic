@@ -1,0 +1,184 @@
+package ch.cloudmusic.app
+
+import android.media.MediaCodec
+import android.media.MediaExtractor
+import android.media.MediaFormat
+import android.content.Context
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import org.json.JSONObject
+import java.util.concurrent.TimeUnit
+import kotlin.math.max
+
+internal object ChromaprintBridge {
+    init { System.loadLibrary("tothify_fingerprint") }
+    external fun nativeFingerprint(pcm: ShortArray, sampleRate: Int, channels: Int): String?
+}
+
+internal object AndroidAudioFingerprinter {
+    private const val TARGET_RATE = 11025
+    private const val MAX_SECONDS = 60
+
+    suspend fun fingerprint(url: String): Pair<String, Int>? = withContext(Dispatchers.IO) {
+        if (url.isBlank()) return@withContext null
+        val extractor = MediaExtractor()
+        var codec: MediaCodec? = null
+        try {
+            extractor.setDataSource(url)
+            var format: MediaFormat? = null
+            var trackIndex = -1
+            for (i in 0 until extractor.trackCount) {
+                val candidate = extractor.getTrackFormat(i)
+                val mime = candidate.getString(MediaFormat.KEY_MIME).orEmpty()
+                if (mime.startsWith("audio/")) { trackIndex = i; format = candidate; break }
+            }
+            if (trackIndex < 0 || format == null) return@withContext null
+            extractor.selectTrack(trackIndex)
+            val mime = format.getString(MediaFormat.KEY_MIME) ?: return@withContext null
+            codec = MediaCodec.createDecoderByType(mime)
+            codec.configure(format, null, null, 0)
+            codec.start()
+            val info = MediaCodec.BufferInfo()
+            val sourceRate = format.getInteger(MediaFormat.KEY_SAMPLE_RATE)
+            val sourceChannels = format.getInteger(MediaFormat.KEY_CHANNEL_COUNT)
+            if (sourceRate <= 0 || sourceChannels <= 0) return@withContext null
+            val output = ShortArray(TARGET_RATE * MAX_SECONDS)
+            var written = 0
+            var inputDone = false
+            var outputDone = false
+            var frameCursor = 0L
+            val step = max(1, sourceRate / TARGET_RATE)
+            while (!outputDone && written < output.size) {
+                if (!inputDone) {
+                    val inputIndex = codec.dequeueInputBuffer(10_000)
+                    if (inputIndex >= 0) {
+                        val input = codec.getInputBuffer(inputIndex)!!
+                        val size = extractor.readSampleData(input, 0)
+                        if (size < 0) {
+                            codec.queueInputBuffer(inputIndex, 0, 0, 0, MediaCodec.BUFFER_FLAG_END_OF_STREAM)
+                            inputDone = true
+                        } else {
+                            codec.queueInputBuffer(inputIndex, 0, size, extractor.sampleTime, 0)
+                            extractor.advance()
+                        }
+                    }
+                }
+                val outputIndex = codec.dequeueOutputBuffer(info, 10_000)
+                if (outputIndex >= 0) {
+                    if (info.size > 0) {
+                        val buffer = codec.getOutputBuffer(outputIndex)!!
+                        buffer.position(info.offset)
+                        buffer.limit(info.offset + info.size)
+                        val data = buffer.slice().order(java.nio.ByteOrder.LITTLE_ENDIAN)
+                        val samples = data.asShortBuffer()
+                        val frames = samples.remaining() / sourceChannels
+                        for (frame in 0 until frames) {
+                            if (frameCursor % step == 0L && written < output.size) {
+                                var sum = 0
+                                for (channel in 0 until sourceChannels) sum += samples.get(frame * sourceChannels + channel).toInt()
+                                output[written++] = (sum / sourceChannels).toShort()
+                            }
+                            frameCursor++
+                            if (written >= output.size) break
+                        }
+                    }
+                    codec.releaseOutputBuffer(outputIndex, false)
+                    if ((info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM) != 0) outputDone = true
+                } else if (outputIndex == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) {
+                    val decoded = codec.outputFormat
+                    // Most Android decoders output signed 16-bit PCM. Refuse unexpected PCM layouts.
+                    if (decoded.containsKey(MediaFormat.KEY_PCM_ENCODING) &&
+                        decoded.getInteger(MediaFormat.KEY_PCM_ENCODING) != android.media.AudioFormat.ENCODING_PCM_16BIT) {
+                        return@withContext null
+                    }
+                }
+            }
+            if (written < TARGET_RATE * 8) return@withContext null
+            val pcm = output.copyOf(written)
+            val fp = ChromaprintBridge.nativeFingerprint(pcm, TARGET_RATE, 1) ?: return@withContext null
+            fp to (written / TARGET_RATE)
+        } catch (_: Exception) {
+            null
+        } finally {
+            try { codec?.stop() } catch (_: Exception) { }
+            try { codec?.release() } catch (_: Exception) { }
+            extractor.release()
+        }
+    }
+}
+
+internal object AcoustIdArtworkResolver {
+    private val client = AcoustIdClient()
+    private val http = OkHttpClient.Builder()
+        .connectTimeout(8, TimeUnit.SECONDS).readTimeout(12, TimeUnit.SECONDS)
+        .callTimeout(20, TimeUnit.SECONDS).build()
+    @Volatile private var lastRequestAt = 0L
+
+    suspend fun resolve(
+        context: Context, trackId: String, streamUrl: String, artist: String, album: String,
+        albumVariants: List<String>, artistVariants: List<String>
+    ): String? = withContext(Dispatchers.IO) {
+        if (!client.isConfigured()) return@withContext null
+        val prefs = context.getSharedPreferences("acoustid_artwork_cache", Context.MODE_PRIVATE)
+        val cacheKey = trackId.ifBlank { artist + "|||" + album }
+        val cached = prefs.getString(cacheKey, null)
+        if (cached != null) return@withContext cached.takeIf { it.startsWith("https://") }
+        val fingerprint = AndroidAudioFingerprinter.fingerprint(streamUrl) ?: return@withContext null
+        try {
+            synchronized(this) {
+                val wait = 350L - (System.currentTimeMillis() - lastRequestAt)
+                if (wait > 0) Thread.sleep(wait)
+                lastRequestAt = System.currentTimeMillis()
+            }
+            val response = client.lookup(fingerprint.first, fingerprint.second) ?: return@withContext null
+            val results = response.optJSONArray("results") ?: return@withContext null
+            var bestScore = 0.0
+            var bestUrl: String? = null
+            for (i in 0 until results.length()) {
+                val result = results.optJSONObject(i) ?: continue
+                val score = result.optDouble("score", 0.0)
+                if (score < 0.78 || score < bestScore) continue
+                val recordings = result.optJSONArray("recordings") ?: continue
+                for (j in 0 until recordings.length()) {
+                    val recording = recordings.optJSONObject(j) ?: continue
+                    val releases = recording.optJSONArray("releases") ?: continue
+                    for (k in 0 until releases.length()) {
+                        val release = releases.optJSONObject(k) ?: continue
+                        val title = release.optString("title")
+                        val titleScore = albumVariants.maxOfOrNull { simpleScore(title, it) } ?: simpleScore(title, album)
+                        if (titleScore < 0.68) continue
+                        val releaseId = release.optString("id")
+                        val groupId = release.optJSONObject("release-group")?.optString("id").orEmpty()
+                        val direct = if (releaseId.isNotBlank()) cover("https://coverartarchive.org/release/$releaseId/front-500")
+                            else null
+                        val grouped = if (direct == null && groupId.isNotBlank())
+                            cover("https://coverartarchive.org/release-group/$groupId/front-500") else null
+                        val image = direct ?: grouped ?: continue
+                        if (score * 0.75 + titleScore * 0.25 > bestScore) {
+                            bestScore = score * 0.75 + titleScore * 0.25
+                            bestUrl = image
+                        }
+                    }
+                }
+            }
+            if (bestUrl != null) prefs.edit().putString(cacheKey, bestUrl).apply()
+            bestUrl
+        } catch (_: Exception) { null }
+    }
+
+    private fun cover(url: String): String? = try {
+        val request = Request.Builder().url(url).header("User-Agent", "Tothify/0.4 (Android artwork)").head().build()
+        http.newCall(request).execute().use { if (it.isSuccessful) url else null }
+    } catch (_: Exception) { null }
+
+    private fun simpleScore(a: String, b: String): Double {
+        fun norm(s: String) = s.lowercase().replace(Regex("[^\\p{L}\\p{N}]"), "")
+        val x = norm(a); val y = norm(b)
+        if (x.isBlank() || y.isBlank()) return 0.0
+        if (x == y) return 1.0
+        if (x.contains(y) || y.contains(x)) return minOf(x.length, y.length).toDouble() / maxOf(x.length, y.length)
+        return 0.0
+    }
+}
