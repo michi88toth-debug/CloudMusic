@@ -174,7 +174,7 @@ class ArtworkManager(context: Context) {
                 else {
                     // Keep the previous image until a replacement has downloaded successfully.
                     val imageUrl = searchArtistImage(artist)
-                    if (imageUrl != null && saveSmallWebp(imageUrl, target)) artistsAdded++
+                    if (imageUrl != null && saveSmallWebp(imageUrl, target, forceRefresh)) artistsAdded++
                 }
             } finally {
                 reportProgress()
@@ -200,11 +200,11 @@ class ArtworkManager(context: Context) {
                         releaseDates[key(artist + "|||" + album)] = date
                         releaseDatesChanged = true
                     }
-                    if (cached) {
+                    if (cached && !forceRefresh) {
                         skipped++
                     } else {
                         val imageUrl = metadata.first
-                        if (imageUrl != null && saveSmallWebp(imageUrl, target)) albumsAdded++
+                        if (imageUrl != null && saveSmallWebp(imageUrl, target, forceRefresh)) albumsAdded++
                         else skipped++
                     }
                 }
@@ -921,7 +921,7 @@ class ArtworkManager(context: Context) {
         }
     } catch (_: Exception) { null }
 
-    private fun saveSmallWebp(url: String, target: File): Boolean {
+    private fun saveSmallWebp(url: String, target: File, forceReplace: Boolean = false): Boolean {
         var decoded: Bitmap? = null
         var scaled: Bitmap? = null
         val temp = File(target.parentFile, target.name + ".tmp")
@@ -944,7 +944,7 @@ class ArtworkManager(context: Context) {
                 decoded = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options) ?: return false
                 val source = decoded!!
                 // Never replace an existing cover with a lower-resolution download.
-                if (target.isFile && target.length() > 0L) {
+                if (!forceReplace && target.isFile && target.length() > 0L) {
                     val existingBounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
                     BitmapFactory.decodeFile(target.absolutePath, existingBounds)
                     val existingMax = maxOf(existingBounds.outWidth, existingBounds.outHeight)
