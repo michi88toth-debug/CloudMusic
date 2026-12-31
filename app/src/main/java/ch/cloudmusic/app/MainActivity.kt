@@ -393,6 +393,41 @@ fun PlayerScreen() {
         } catch (_: Exception) { playlists = emptyMap() }
     }
     
+    // ArtworkScanService läuft unabhängig von der Activity. Den Fortschritt deshalb
+    // aus seinen persistenten Preferences zurücklesen, statt lokale 0/0-Statewerte
+    // stehen zu lassen, wenn die Activity neu aufgebaut oder wieder geöffnet wird.
+    LaunchedEffect(artworkBusy, audiobookArtworkBusy) {
+        if (!artworkBusy && !audiobookArtworkBusy) return@LaunchedEffect
+        val prefs = ctx.getSharedPreferences("tothify_artwork_scan", 0)
+        var observedRunning = false
+        var startupWait = 0
+        while (artworkBusy || audiobookArtworkBusy) {
+            val running = prefs.getBoolean("running", false)
+            val done = prefs.getInt("done", 0)
+            val total = prefs.getInt("total", 0)
+            val message = prefs.getString("message", "").orEmpty()
+            if (running) observedRunning = true
+            if (artworkBusy) artworkProgress = done.coerceAtLeast(0) to total.coerceAtLeast(0)
+            if (audiobookArtworkBusy) audiobookArtworkProgress = done.coerceAtLeast(0) to total.coerceAtLeast(0)
+            if (!running && observedRunning) {
+                if (message.isNotBlank()) status = message
+                artworkBusy = false
+                audiobookArtworkBusy = false
+                break
+            }
+            if (!running && !observedRunning) {
+                startupWait++
+                if (startupWait >= 30) {
+                    status = if (message.isNotBlank()) message else "Bildersuche konnte nicht gestartet werden. Bitte erneut versuchen."
+                    artworkBusy = false
+                    audiobookArtworkBusy = false
+                    break
+                }
+            }
+            delay(500)
+        }
+    }
+
     LaunchedEffect(busy) {
         if (!busy) return@LaunchedEffect
         val scanPrefs = ctx.getSharedPreferences("cm_scan", 0)
