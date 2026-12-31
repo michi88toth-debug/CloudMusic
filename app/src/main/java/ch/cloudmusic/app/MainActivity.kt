@@ -1367,7 +1367,7 @@ fun PlayerScreen() {
                     val folderName = selectedPath.substringAfterLast("/")
                     val folderPaths = musicIndex.folderPaths
                     val prefix = "$selectedPath/"
-                    val childFolders = remember(folderPaths, selectedPath, musicIndex.tracksByFolderTree) {
+                    val childFolders = remember(folderPaths, selectedPath, musicIndex.tracksByFolderTree, artworkNotice, artworkBusy) {
                         folderPaths.filter { it.startsWith(prefix) }
                             .mapNotNull { path -> path.removePrefix(prefix).substringBefore("/").takeIf { it.isNotBlank() } }
                             .distinct()
@@ -1665,7 +1665,9 @@ fun PlayerScreen() {
                                 }
                                 Text("FAVORITEN ALBEN", color = Color(0xFF1ED760), style = MaterialTheme.typography.titleSmall)
                                 Row(Modifier.fillMaxWidth().horizontalScroll(favoriteAlbumsRowState), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                    favoriteAlbums.sortedBy { it.substringAfter("|||").lowercase() }.forEach { key ->
+                                    favoriteAlbums.sortedWith(compareByDescending<String> { key ->
+                                        artworkManager.releaseDate(key.substringBefore("|||"), key.substringAfter("|||")) ?: ""
+                                    }.thenBy { it.substringAfter("|||").lowercase() }).forEach { key ->
                                         val artistName = key.substringBefore("|||")
                                         val albumName = key.substringAfter("|||", "")
                                         Column(Modifier.width(82.dp).clickable { selectedArtist = artistName; selectedArtistAlbum = albumName; homeTab = 2 }, horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally) {
