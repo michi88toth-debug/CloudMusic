@@ -149,10 +149,16 @@ internal object AcoustIdArtworkResolver {
                         val title = release.optString("title")
                         val titleScore = albumVariants.maxOfOrNull { simpleScore(title, it) } ?: simpleScore(title, album)
                         if (titleScore < 0.68) continue
-                        val releaseId = release.optString("id")
+                        var releaseId = release.optString("id")
                         val groupId = release.optJSONObject("release-group")?.optString("id").orEmpty()
-                        val direct = if (releaseId.isNotBlank()) cover("https://coverartarchive.org/release/$releaseId/front-500")
-                            else null
+                        // Resolve the release group through MusicBrainz before asking CAA;
+                        // this also recovers a release ID when AcoustID only returned a group.
+                        if (groupId.isNotBlank()) {
+                            val mbRelease = musicBrainzRelease(groupId, albumVariants)
+                            if (mbRelease.isNotBlank()) releaseId = mbRelease
+                        }
+                        val direct = if (releaseId.isNotBlank())
+                            cover("https://coverartarchive.org/release/$releaseId/front-500") else null
                         val grouped = if (direct == null && groupId.isNotBlank())
                             cover("https://coverartarchive.org/release-group/$groupId/front-500") else null
                         val image = direct ?: grouped ?: continue
@@ -166,6 +172,39 @@ internal object AcoustIdArtworkResolver {
             if (bestUrl != null) prefs.edit().putString(cacheKey, bestUrl).apply()
             bestUrl
         } catch (_: Exception) { null }
+    }
+
+    private fun musicBrainzRelease(groupId: String, albumVariants: List<String>): String {
+        return try {
+            val url = "https://musicbrainz.org/ws/2/release-group/$groupId?inc=releases&fmt=json"
+            val request = Request.Builder().url(url)
+                .header("User-Agent", "Tothify/0.4 (Android artwork; contact: support@tothify.app)")
+                .get().build()
+            http.newCall(request).execute().use { response ->
+                if (!response.isSuccessful) return@use ""
+                val json = JSONObject(response.body?.string().orEmpty())
+                val title = json.optString("title")
+                val titleScore = albumVariants.maxOfOrNull { simpleScore(title, it) } ?: 0.0
+                if (titleScore < 0.68) return@use ""
+                val releases = json.optJSONArray("releases") ?: return@use ""
+                var bestId = ""
+                var bestScore = -1
+                for (i in 0 until releases.length()) {
+                    val item = releases.optJSONObject(i) ?: continue
+                    val id = item.optString("id")
+                    val score = when (item.optString("status").lowercase()) {
+                        "official" -> 3
+                        "promotion" -> 2
+                        else -> 1
+                    }
+                    if (id.isNotBlank() && score > bestScore) {
+                        bestId = id
+                        bestScore = score
+                    }
+                }
+                bestId
+            }
+        } catch (_: Exception) { "" }
     }
 
     private fun cover(url: String): String? = try {
