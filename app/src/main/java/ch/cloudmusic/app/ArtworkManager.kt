@@ -137,6 +137,7 @@ class ArtworkManager(context: Context) {
         val albums = LinkedHashSet<Pair<String, String>>()
         val trackTitlesByAlbum = LinkedHashMap<Pair<String, String>, LinkedHashSet<String>>()
         val albumFolderNamesByAlbum = LinkedHashMap<Pair<String, String>, LinkedHashSet<String>>()
+        val representativeTracksByAlbum = LinkedHashMap<Pair<String, String>, CloudTrack>()
         tracks.forEach { track ->
             val artist = artistOf(track)
             val album = albumOf(track)
@@ -144,6 +145,7 @@ class ArtworkManager(context: Context) {
             if (artist.isNotBlank() && album.isNotBlank()) {
                 val albumKey = artist to album
                 albums.add(albumKey)
+                representativeTracksByAlbum.putIfAbsent(albumKey, track)
                 val rawTitle = track.title.ifBlank { track.name.substringAfterLast('/').substringBeforeLast('.') }.trim()
                 if (rawTitle.isNotBlank() && rawTitle.any(Char::isLetter)) trackTitlesByAlbum.getOrPut(albumKey) { LinkedHashSet() }.add(rawTitle)
                 val folderAlbum = musicFolders(track).lastOrNull().orEmpty().trim()
@@ -191,7 +193,7 @@ class ArtworkManager(context: Context) {
                         artist, album,
                         trackTitlesByAlbum[artist to album].orEmpty().toList(),
                         albumFolderNamesByAlbum[artist to album].orEmpty().toList(),
-                        tracks.firstOrNull { artistOf(it) == artist && albumOf(it) == album }
+                        representativeTracksByAlbum[artist to album]
                     )
                     metadata.second?.let { date ->
                         releaseDates[key(artist + "|||" + album)] = date
