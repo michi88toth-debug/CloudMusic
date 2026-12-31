@@ -152,7 +152,7 @@ class ArtworkScanService : Service() {
             val array = JSONArray()
             tracks.forEach { track ->
                 array.put(JSONObject().put("id", track.id).put("name", track.name)
-                    .put("artist", track.artist).put("album", track.album).put("title", track.title))
+                    .put("artist", track.artist).put("album", track.album).put("title", track.title).put("streamUrl", track.streamUrl))
             }
             start(context, KIND_MUSIC, JSONObject().put("tracks", array))
         }
