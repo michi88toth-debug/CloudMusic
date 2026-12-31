@@ -121,12 +121,12 @@ internal object AcoustIdArtworkResolver {
     suspend fun resolve(
         context: Context, trackId: String, streamUrl: String, artist: String, album: String,
         albumVariants: List<String>, artistVariants: List<String>
-    ): String? = withContext(Dispatchers.IO) {
+    ): Pair<String, String>? = withContext(Dispatchers.IO) {
         if (!client.isConfigured()) return@withContext null
         val prefs = context.getSharedPreferences("acoustid_artwork_cache", Context.MODE_PRIVATE)
         val cacheKey = trackId.ifBlank { artist + "|||" + album }
         val cached = prefs.getString(cacheKey, null)
-        if (cached != null) return@withContext cached.takeIf { it.startsWith("https://") }
+        if (cached != null) { try { val saved = JSONObject(cached); val url = saved.optString("url"); val title = saved.optString("title"); if (url.startsWith("https://") && title.isNotBlank()) return@withContext url to title } catch (_: Exception) { } }
         val fingerprint = AndroidAudioFingerprinter.fingerprint(streamUrl) ?: return@withContext null
         try {
             synchronized(this) {
@@ -138,6 +138,7 @@ internal object AcoustIdArtworkResolver {
             val results = response.optJSONArray("results") ?: return@withContext null
             var bestScore = 0.0
             var bestUrl: String? = null
+            var bestReleaseTitle: String? = null
             for (i in 0 until results.length()) {
                 val result = results.optJSONObject(i) ?: continue
                 val score = result.optDouble("score", 0.0)
@@ -157,6 +158,7 @@ internal object AcoustIdArtworkResolver {
                         if (score * 0.75 + titleScore * 0.25 > bestScore) {
                             bestScore = score * 0.75 + titleScore * 0.25
                             bestUrl = image
+                            bestReleaseTitle = title
                         }
                     }
                     // Some AcoustID responses expose release groups separately from releases.
@@ -175,8 +177,7 @@ internal object AcoustIdArtworkResolver {
                     }
                 }
             }
-            if (bestUrl != null) prefs.edit().putString(cacheKey, bestUrl).apply()
-            bestUrl
+            if (bestUrl != null && bestReleaseTitle != null) { prefs.edit().putString(cacheKey, JSONObject().put("url", bestUrl).put("title", bestReleaseTitle).toString()).apply(); bestUrl!! to bestReleaseTitle!! } else null
         } catch (_: Exception) { null }
     }
 
