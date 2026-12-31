@@ -1,0 +1,180 @@
+package ch.cloudmusic.app
+
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.Service
+import android.content.Context
+import android.content.Intent
+import android.os.Build
+import android.os.IBinder
+import android.os.PowerManager
+import androidx.core.app.NotificationCompat
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.File
+
+/**
+ * Keeps artwork lookup independent of the Compose Activity lifecycle.
+ * Successful images are written by the existing managers as each item completes;
+ * after an OS restart the redelivered job safely skips those cached files.
+ */
+class ArtworkScanService : Service() {
+    private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private var wakeLock: PowerManager.WakeLock? = null
+    private val notificationId = 4817
+    private val channelId = "tothify_artwork_scan"
+
+    override fun onCreate() {
+        super.onCreate()
+        createNotificationChannel()
+        val power = getSystemService(Context.POWER_SERVICE) as PowerManager
+        wakeLock = power.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "Tothify:ArtworkScan").apply {
+            setReferenceCounted(false)
+            acquire(6L * 60L * 60L * 1000L)
+        }
+    }
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        startForeground(notificationId, notification("Bildersuche wird vorbereitet …", 0, 0, true))
+        val path = intent?.getStringExtra(EXTRA_FILE)
+        val kind = intent?.getStringExtra(EXTRA_KIND)
+        if (path.isNullOrBlank() || kind.isNullOrBlank()) {
+            finish("Bildersuche konnte nicht gestartet werden: Scan-Daten fehlen.")
+            return START_NOT_STICKY
+        }
+        serviceScope.launch {
+            try {
+                val input = File(path)
+                if (!input.isFile) error("Scan-Daten nicht gefunden")
+                val json = JSONObject(input.readText())
+                var latestDone = 0
+                var latestTotal = 0
+                val progress: (Int, Int) -> Unit = { done, total ->
+                    latestDone = done
+                    latestTotal = total
+                    updateNotification("Bildersuche: $done von $total", done, total, false)
+                }
+                val summary = if (kind == KIND_MUSIC) {
+                    val array = json.getJSONArray("tracks")
+                    val tracks = ArrayList<CloudTrack>(array.length())
+                    for (i in 0 until array.length()) {
+                        val item = array.getJSONObject(i)
+                        tracks.add(CloudTrack(
+                            id = item.optString("id"),
+                            name = item.optString("name"),
+                            streamUrl = "",
+                            artist = item.optString("artist"),
+                            album = item.optString("album"),
+                            title = item.optString("title")
+                        ))
+                    }
+                    val result = ArtworkManager(this@ArtworkScanService).fillMissing(tracks, forceRefresh = false, onProgress = progress)
+                    "Bildersuche abgeschlossen: ${result.artistsAdded} Künstlerbilder und ${result.albumsAdded} Album-Cover gespeichert. Bereits vorhandene Bilder blieben erhalten."
+                } else {
+                    val array = json.getJSONArray("books")
+                    val books = ArrayList<AudiobookArtworkManager.Book>(array.length())
+                    for (i in 0 until array.length()) {
+                        val item = array.getJSONObject(i)
+                        val volumes = item.optJSONArray("volumes") ?: JSONArray()
+                        val volumeTitles = ArrayList<String>(volumes.length())
+                        for (j in 0 until volumes.length()) volumeTitles.add(volumes.optString(j))
+                        books.add(AudiobookArtworkManager.Book(item.optString("title"), item.optString("author"), volumeTitles))
+                    }
+                    val result = AudiobookArtworkManager(this@ArtworkScanService).fillMissing(books, forceRefresh = false, onProgress = progress)
+                    "Hörbuchsuche abgeschlossen: ${result.added} Cover gespeichert, ${result.skipped} ohne neuen Treffer oder bereits vorhanden."
+                }
+                input.delete()
+                finish(summary)
+            } catch (e: Exception) {
+                finish("Bildersuche unterbrochen: ${e.message ?: "Unbekannter Fehler"}. Erneut starten setzt bei noch fehlenden Bildern fort.")
+            }
+        }
+        return START_REDELIVER_INTENT
+    }
+
+    private fun finish(message: String) {
+        getSharedPreferences(PREFS, MODE_PRIVATE).edit()
+            .putBoolean("running", false).putString("message", message).apply()
+        updateNotification(message, 1, 1, false)
+        stopForeground(STOP_FOREGROUND_DETACH)
+        stopSelf()
+    }
+
+    private fun updateNotification(message: String, done: Int, total: Int, indeterminate: Boolean) {
+        getSharedPreferences(PREFS, MODE_PRIVATE).edit()
+            .putBoolean("running", true).putInt("done", done).putInt("total", total)
+            .putString("message", message).apply()
+        val manager = getSystemService(NotificationManager::class.java)
+        manager.notify(notificationId, notification(message, done, total, indeterminate))
+    }
+
+    private fun notification(message: String, done: Int, total: Int, indeterminate: Boolean): Notification {
+        val builder = NotificationCompat.Builder(this, channelId)
+            .setSmallIcon(android.R.drawable.stat_sys_download)
+            .setContentTitle("Tothify – Bildersuche")
+            .setContentText(message)
+            .setOnlyAlertOnce(true)
+            .setOngoing(indeterminate || (total > 0 && done < total))
+            .setProgress(total.coerceAtLeast(0), done.coerceAtLeast(0), indeterminate)
+            .setPriority(NotificationCompat.PRIORITY_LOW)
+        return builder.build()
+    }
+
+    private fun createNotificationChannel() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val manager = getSystemService(NotificationManager::class.java)
+            manager.createNotificationChannel(NotificationChannel(channelId, "Tothify Bildersuche", NotificationManager.IMPORTANCE_LOW))
+        }
+    }
+
+    override fun onDestroy() {
+        wakeLock?.let { if (it.isHeld) it.release() }
+        serviceScope.cancel()
+        super.onDestroy()
+    }
+
+    override fun onBind(intent: Intent?): IBinder? = null
+
+    companion object {
+        private const val EXTRA_FILE = "scan_file"
+        private const val EXTRA_KIND = "scan_kind"
+        private const val KIND_MUSIC = "music"
+        private const val KIND_BOOKS = "books"
+        private const val PREFS = "tothify_artwork_scan"
+
+        fun startMusic(context: Context, tracks: List<CloudTrack>) {
+            val array = JSONArray()
+            tracks.forEach { track ->
+                array.put(JSONObject().put("id", track.id).put("name", track.name)
+                    .put("artist", track.artist).put("album", track.album).put("title", track.title))
+            }
+            start(context, KIND_MUSIC, JSONObject().put("tracks", array))
+        }
+
+        fun startAudiobooks(context: Context, books: List<AudiobookArtworkManager.Book>) {
+            val array = JSONArray()
+            books.forEach { book ->
+                val volumes = JSONArray()
+                book.volumeTitles.forEach { volumes.put(it) }
+                array.put(JSONObject().put("title", book.title).put("author", book.author).put("volumes", volumes))
+            }
+            start(context, KIND_BOOKS, JSONObject().put("books", array))
+        }
+
+        private fun start(context: Context, kind: String, payload: JSONObject) {
+            val file = File(context.filesDir, "artwork_scan_pending.json")
+            file.writeText(payload.toString())
+            val intent = Intent(context, ArtworkScanService::class.java)
+                .putExtra(EXTRA_FILE, file.absolutePath)
+                .putExtra(EXTRA_KIND, kind)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) context.startForegroundService(intent)
+            else context.startService(intent)
+        }
+    }
+}
