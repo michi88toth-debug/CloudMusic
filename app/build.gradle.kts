@@ -13,11 +13,11 @@ val hasStableSigning = signingKeystore.exists() &&
 android {
     namespace = "ch.cloudmusic.app"
     compileSdk = 35
+    ndkVersion = "27.2.12479018"
     defaultConfig {
         applicationId = "ch.cloudmusic.app"
         minSdk = 26
         targetSdk = 35
-    ndkVersion = "27.2.12479018"
         versionCode = 3
         versionName = "0.3.0"
         buildConfigField("String", "ACOUSTID_APP_KEY", "\"${acoustIdAppKey}\"")
