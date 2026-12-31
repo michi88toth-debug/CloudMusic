@@ -167,7 +167,7 @@ class ArtworkManager(context: Context) {
         for (artist in artists) {
             try {
                 val target = artistFile(artist)
-                if (!forceRefresh && target.exists() && target.length() > 0L) skipped++
+                if (target.exists() && target.length() > 0L) skipped++
                 else {
                     // Keep the previous image until a replacement has downloaded successfully.
                     val imageUrl = searchArtistImage(artist)
@@ -183,8 +183,8 @@ class ArtworkManager(context: Context) {
                 val target = albumFile(artist, album)
                 val cached = target.exists() && target.length() > 0L
                 val dateMissing = releaseDate(artist, album) == null
-                // A forced refresh replaces existing artwork with the best newly found match.
-                if (cached && !forceRefresh && !dateMissing) {
+                // Existing artwork is immutable during a missing-artwork scan, even if a caller requests refresh.
+                if (cached) {
                     skipped++
                 } else {
                     val metadata = searchAlbumMetadata(
@@ -196,7 +196,7 @@ class ArtworkManager(context: Context) {
                         releaseDates[key(artist + "|||" + album)] = date
                         releaseDatesChanged = true
                     }
-                    if (cached && !forceRefresh) {
+                    if (cached) {
                         skipped++
                     } else {
                         val imageUrl = metadata.first
@@ -405,6 +405,16 @@ class ArtworkManager(context: Context) {
                 }
             }
         }
+        // Discogs is an additional independent release catalogue. It can recover
+        // niche releases and albums whose punctuation or catalogue spelling differs.
+        // Keep the request count bounded to respect the public API rate limit.
+        if (bestScore < 0.95) {
+            val discogs = searchDiscogsRelease(artists, albums)
+            if (discogs != null && discogs.third > bestScore) {
+                bestImage = discogs.first
+                bestScore = discogs.third
+            }
+        }
         // TheAudioDB is an independent fallback catalogue. Only accept a result
         // when both album and artist match strongly; this avoids unrelated covers.
         if (bestScore < 0.95) {
@@ -528,6 +538,43 @@ class ArtworkManager(context: Context) {
                 val date = year.takeIf { it.matches(Regex("(?:19|20)\\d{2}")) }?.let { "$it-01-01" }
                 val score = titleScore * 0.68 + artistScore * 0.32
                 if (best == null || score > best!!.third) best = Triple(image, date, score)
+            }
+        }
+        return best
+    }
+
+    private fun searchDiscogsRelease(
+        artists: List<String>, albums: List<String>
+    ): Triple<String, String?, Double>? {
+        var best: Triple<String, String?, Double>? = null
+        // At most four targeted queries per missing album.
+        for (artist in artists.take(2)) {
+            for (album in albums.take(2)) {
+                val url = "https://api.discogs.com/database/search?type=release&artist=" +
+                    enc(artist) + "&release_title=" + enc(album) + "&per_page=50&page=1"
+                val json = getJson(url) ?: continue
+                val results = json.optJSONArray("results") ?: continue
+                for (i in 0 until results.length()) {
+                    val item = results.optJSONObject(i) ?: continue
+                    val title = item.optString("title")
+                    val releaseTitle = title.substringAfter(" - ", title)
+                    val foundArtist = title.substringBefore(" - ", "")
+                    val titleScore = maxOf(
+                        albums.maxOfOrNull { matchScore(releaseTitle, it) } ?: 0.0,
+                        albums.maxOfOrNull { matchScore(title, it) } ?: 0.0
+                    )
+                    val artistScore = maxOf(
+                        artists.maxOfOrNull { matchScore(foundArtist, it) } ?: 0.0,
+                        artists.maxOfOrNull { matchScore(item.optString("artist"), it) } ?: 0.0
+                    )
+                    if (titleScore < 0.68 || artistScore < 0.62) continue
+                    val image = item.optString("cover_image")
+                        .takeIf { it.startsWith("https://") && !it.contains("spacer.gif") }
+                        ?: item.optString("thumb").takeIf { it.startsWith("https://") }
+                        ?: continue
+                    val score = titleScore * 0.66 + artistScore * 0.34
+                    if (best == null || score > best!!.third) best = Triple(image, null, score)
+                }
             }
         }
         return best
@@ -855,7 +902,7 @@ class ArtworkManager(context: Context) {
                     if (existingMax > 0 && incomingMax <= existingMax) return false
                 }
                 val maxSide = maxOf(source.width, source.height)
-                val scale = minOf(1f, 1200f / maxSide.toFloat())
+                val scale = minOf(1f, 1600f / maxSide.toFloat())
                 val targetWidth = (source.width * scale).toInt().coerceAtLeast(1)
                 val targetHeight = (source.height * scale).toInt().coerceAtLeast(1)
                 scaled = if (targetWidth == source.width && targetHeight == source.height) source
@@ -863,7 +910,7 @@ class ArtworkManager(context: Context) {
                 target.parentFile?.mkdirs()
                 temp.outputStream().use { out ->
                     @Suppress("DEPRECATION")
-                    scaled!!.compress(Bitmap.CompressFormat.WEBP, 92, out)
+                    scaled!!.compress(Bitmap.CompressFormat.WEBP, 94, out)
                 }
                 if (temp.length() <= 0L) return false
                 // Replace only after a complete, valid new image is on disk.
@@ -1186,7 +1233,7 @@ class AudiobookArtworkManager(context: Context) {
             try {
                 val target = bookFile(book.title, book.author)
                 val cached = target.exists() && target.length() > 0L
-                if (cached && !forceRefresh) skipped++
+                if (cached) skipped++
                 else {
                     // Storytel and BookBeat are searched first. The old image is
                     // kept unless a credible replacement was downloaded successfully.
@@ -1459,7 +1506,7 @@ class AudiobookArtworkManager(context: Context) {
                     val incomingMax = maxOf(bounds.outWidth, bounds.outHeight)
                     if (existingMax > 0 && incomingMax <= existingMax) return false
                 }
-                val scale = minOf(1f, 1200f / maxOf(source.width, source.height).toFloat())
+                val scale = minOf(1f, 1600f / maxOf(source.width, source.height).toFloat())
                 val width = (source.width * scale).toInt().coerceAtLeast(1)
                 val height = (source.height * scale).toInt().coerceAtLeast(1)
                 scaled = if (width == source.width && height == source.height) source
@@ -1467,7 +1514,7 @@ class AudiobookArtworkManager(context: Context) {
                 target.parentFile?.mkdirs()
                 temp.outputStream().use { out ->
                     @Suppress("DEPRECATION")
-                    scaled!!.compress(Bitmap.CompressFormat.WEBP, 92, out)
+                    scaled!!.compress(Bitmap.CompressFormat.WEBP, 94, out)
                 }
                 if (temp.length() <= 0L) return false
                 // Replace only after a complete, valid new image is on disk.
