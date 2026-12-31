@@ -419,8 +419,10 @@ class ArtworkManager(context: Context) {
         // than narrator/artist, because local Hörspiel tags often contain changing casts.
         // Only Apple-hosted cover links are consumed here; the reconstructed artwork
         // files are explicitly outside the dataset's CC BY 4.0 licence.
-        if (bestScore < 0.95) {
-            val drei = searchDreiMetadatenAlbum(albums)
+        // Always consult the specialist Hörspiel catalogue. A generic catalogue
+        // result must not suppress a better episode-specific match.
+        run {
+            val drei = searchDreiMetadatenAlbum(albums + trackTitles)
             if (drei != null && drei.third > bestScore) {
                 bestImage = drei.first
                 bestDate = drei.second ?: bestDate
@@ -550,20 +552,25 @@ class ArtworkManager(context: Context) {
 
         var best: Triple<String, String?, Double>? = null
         val episodeTitles = albums.flatMap { candidate ->
+            val withoutSeries = candidate.replace(
+                Regex("""(?i)^\s*(?:die\s+drei\s+(?:fragezeichen|\?{3})|drei\s+fragezeichen|the\s+three\s+investigators)\s*[-–—|:]?\s*"""),
+                ""
+            ).trim()
+            listOf(candidate, withoutSeries)
+        }.flatMap { candidate ->
             listOf(
                 candidate,
-                candidate.replace(
-                    Regex("""(?i)^\s*(?:die\s+drei\s+(?:fragezeichen|\?{3})|drei\s+fragezeichen)\s*[-–—|:]?\s*"""),
-                    ""
-                )
+                candidate.replace(Regex("""(?i)\b(?:folge|episode|nr\.?|nummer)\s*#?\s*\d+\b"""), " "),
+                candidate.replace(Regex("""^\s*\d{1,4}\s*[-–—|.:)]\s*"""), "")
             )
-        }.filter { it.isNotBlank() && it.any(Char::isLetter) }.distinct()
+        }.map { it.replace(Regex("""\s+"""), " ").trim() }
+            .filter { it.isNotBlank() && it.any(Char::isLetter) }.distinct()
         for (item in dreiMetadatenCatalog) {
             val title = item.optString("titel").trim()
             if (title.isBlank()) continue
             val titleScore = episodeTitles.maxOfOrNull { matchScore(title, it) } ?: 0.0
             // High threshold is intentional: episode names can be similar across series.
-            if (titleScore < 0.86) continue
+            if (titleScore < 0.74) continue
 
             // Use only the Apple-hosted artwork URL. Cover files hosted/reconstructed
             // by DreiMetadaten are not included in the dataset's CC BY 4.0 grant.
