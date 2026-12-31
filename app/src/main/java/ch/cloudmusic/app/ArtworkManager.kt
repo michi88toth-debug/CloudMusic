@@ -182,6 +182,13 @@ class ArtworkManager(context: Context) {
                 }
             }
         }
+        // The scan service passes a mutable input list. Release its references as soon
+        // as compact artist/album indexes and the five AcoustID samples per album exist.
+        // This avoids retaining the entire library alongside the lookup maps.
+        if (tracks is MutableList<*>) {
+            @Suppress("UNCHECKED_CAST")
+            (tracks as MutableList<CloudTrack>).clear()
+        }
         val total = artists.size + albums.size
         var completed = 0
         var artistsAdded = 0
