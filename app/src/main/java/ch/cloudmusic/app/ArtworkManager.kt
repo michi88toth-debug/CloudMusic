@@ -337,7 +337,9 @@ class ArtworkManager(context: Context) {
         if (deezerAlbum != null) {
             bestImage = deezerAlbum.first
             bestDate = deezerAlbum.second
-            bestScore = 1.0
+            // Preserve the real title-match score. A merely plausible Deezer
+            // result must not be promoted to 1.0 and suppress independent catalogues.
+            bestScore = deezerAlbum.third
         }
 
         for (query in queries) {
@@ -408,7 +410,7 @@ class ArtworkManager(context: Context) {
         // Discogs is an additional independent release catalogue. It can recover
         // niche releases and albums whose punctuation or catalogue spelling differs.
         // Keep the request count bounded to respect the public API rate limit.
-        if (bestScore < 0.95) {
+        if (bestScore < 0.99) {
             val discogs = searchDiscogsRelease(artists, albums)
             if (discogs != null && discogs.third > bestScore) {
                 bestImage = discogs.first
@@ -417,7 +419,7 @@ class ArtworkManager(context: Context) {
         }
         // TheAudioDB is an independent fallback catalogue. Only accept a result
         // when both album and artist match strongly; this avoids unrelated covers.
-        if (bestScore < 0.95) {
+        if (bestScore < 0.99) {
             val audioDb = searchTheAudioDbAlbum(artists, albums)
             if (audioDb != null && audioDb.third > bestScore) {
                 bestImage = audioDb.first
@@ -441,19 +443,24 @@ class ArtworkManager(context: Context) {
         }
         // MusicBrainz + Cover Art Archive are an additional catalogue path for
         // albums missing from Deezer and iTunes, especially older and niche releases.
-        if (bestImage == null) {
+        // MusicBrainz/Cover Art Archive is consulted when the scored catalogue
+        // matches are not near-exact. This gives older and niche releases a chance
+        // without allowing a weak text hit to block the archive lookup.
+        if (bestScore < 0.99) {
             val archiveImage = searchMusicBrainzCover(artists, albums)
-            if (archiveImage != null) bestImage = archiveImage
+            if (archiveImage != null && bestImage == null) bestImage = archiveImage
         }
-        if (bestImage == null && trackTitles.isNotEmpty()) bestImage = searchMusicBrainzTrackCover(artists, albums, trackTitles)
+        if (bestImage == null && trackTitles.isNotEmpty()) {
+            bestImage = searchMusicBrainzTrackCover(artists, albums, trackTitles)
+        }
         return bestImage to bestDate
     }
 
     private fun searchDeezerArtistAlbums(
         artists: List<String>,
         albums: List<String>
-    ): Pair<String, String?>? {
-        var best: Pair<String, String?>? = null
+    ): Triple<String, String?, Double>? {
+        var best: Triple<String, String?, Double>? = null
         var bestScore = 0.0
 
         for (artistName in artists) {
@@ -506,7 +513,7 @@ class ArtworkManager(context: Context) {
                     ?: continue
                 val date = item.optString("release_date")
                     .takeIf { it.matches(Regex("\\d{4}-\\d{2}-\\d{2}")) }
-                best = cover to date
+                best = Triple(cover, date, titleScore)
                 bestScore = titleScore
             }
         }
