@@ -410,6 +410,9 @@ fun PlayerScreen() {
             if (artworkBusy) artworkProgress = done.coerceAtLeast(0) to total.coerceAtLeast(0)
             if (audiobookArtworkBusy) audiobookArtworkProgress = done.coerceAtLeast(0) to total.coerceAtLeast(0)
             if (!running && observedRunning) {
+                // Refresh the date cache written by the background service before
+                // the UI recomposes, so album and folder order updates immediately.
+                artworkManager.reloadReleaseDates()
                 if (message.isNotBlank()) status = message
                 artworkBusy = false
                 audiobookArtworkBusy = false
