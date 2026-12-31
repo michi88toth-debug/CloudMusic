@@ -190,7 +190,8 @@ class ArtworkManager(context: Context) {
                     val metadata = searchAlbumMetadata(
                         artist, album,
                         trackTitlesByAlbum[artist to album].orEmpty().toList(),
-                        albumFolderNamesByAlbum[artist to album].orEmpty().toList()
+                        albumFolderNamesByAlbum[artist to album].orEmpty().toList(),
+                        tracks.firstOrNull { artistOf(it) == artist && albumOf(it) == album }
                     )
                     metadata.second?.let { date ->
                         releaseDates[key(artist + "|||" + album)] = date
@@ -303,8 +304,9 @@ class ArtworkManager(context: Context) {
         return null
     }
 
-    private fun searchAlbumMetadata(
-        artist: String, album: String, trackTitles: List<String>, folderAlbumNames: List<String>
+    private suspend fun searchAlbumMetadata(
+        artist: String, album: String, trackTitles: List<String>, folderAlbumNames: List<String>,
+        representativeTrack: CloudTrack? = null
     ): Pair<String?, String?> {
         // Keep the user's original names for storage/display, but search with
         // several normalized variants so years and edition labels don't block matches.
@@ -452,6 +454,14 @@ class ArtworkManager(context: Context) {
         }
         if (bestImage == null && trackTitles.isNotEmpty()) {
             bestImage = searchMusicBrainzTrackCover(artists, albums, trackTitles)
+        }
+        // Acoustic fingerprint fallback: only run after all catalogue text searches failed.
+        // One representative track per album is decoded, never the full 44k-track library.
+        if (bestImage == null && representativeTrack != null) {
+            val acoustic = AcoustIdArtworkResolver.resolve(
+                representativeTrack.streamUrl, artist, album, albums, artists
+            )
+            if (acoustic != null) bestImage = acoustic
         }
         return bestImage to bestDate
     }
