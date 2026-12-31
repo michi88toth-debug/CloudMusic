@@ -49,7 +49,7 @@ internal object AndroidAudioFingerprinter {
             var inputDone = false
             var outputDone = false
             var frameCursor = 0L
-            val step = max(1, sourceRate / TARGET_RATE)
+            var lastTargetFrame = -1L
             while (!outputDone && written < output.size) {
                 if (!inputDone) {
                     val inputIndex = codec.dequeueInputBuffer(10_000)
@@ -75,10 +75,12 @@ internal object AndroidAudioFingerprinter {
                         val samples = data.asShortBuffer()
                         val frames = samples.remaining() / sourceChannels
                         for (frame in 0 until frames) {
-                            if (frameCursor % step == 0L && written < output.size) {
+                            val targetFrame = (frameCursor * TARGET_RATE) / sourceRate
+                            if (targetFrame > lastTargetFrame && written < output.size) {
                                 var sum = 0
                                 for (channel in 0 until sourceChannels) sum += samples.get(frame * sourceChannels + channel).toInt()
                                 output[written++] = (sum / sourceChannels).toShort()
+                                lastTargetFrame = targetFrame
                             }
                             frameCursor++
                             if (written >= output.size) break
