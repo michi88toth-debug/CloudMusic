@@ -1,13 +1,14 @@
 package ch.cloudmusic.app
 
+import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.json.JSONObject
 import java.util.concurrent.TimeUnit
 
 /**
- * AcoustID lookup transport. Fingerprints are generated locally by the
- * Chromaprint decoder; this class only submits a completed fingerprint.
+ * AcoustID lookup transport. Accepts a completed Chromaprint fingerprint
+ * and returns the service response for release matching.
  */
 class AcoustIdClient {
     private val http = OkHttpClient.Builder()
