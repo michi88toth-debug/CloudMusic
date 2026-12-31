@@ -78,6 +78,7 @@ object ArtworkDiagnostics {
 }
 
 class ArtworkManager(context: Context) {
+    private val appContext = context.applicationContext
     private val root = File(context.filesDir, "artwork").apply { mkdirs() }
     private val releaseDateFile = File(context.filesDir, "album_release_dates.json")
     private val releaseDates = mutableMapOf<String, String>().apply {
@@ -461,7 +462,8 @@ class ArtworkManager(context: Context) {
         // One representative track per album is decoded, never the full 44k-track library.
         if (bestImage == null && representativeTrack != null) {
             val acoustic = AcoustIdArtworkResolver.resolve(
-                representativeTrack.streamUrl, artist, album, albums, artists
+                appContext, representativeTrack.id, representativeTrack.streamUrl,
+                artist, album, albums, artists
             )
             if (acoustic != null) bestImage = acoustic
         }
