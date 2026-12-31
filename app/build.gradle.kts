@@ -1,5 +1,6 @@
 plugins { id("com.android.application"); id("org.jetbrains.kotlin.android"); id("org.jetbrains.kotlin.plugin.compose") }
 
+val acoustIdAppKey = System.getenv("ACOUSTID_APP_KEY").orEmpty()
 val signingStorePassword = System.getenv("CLOUDMUSIC_KEYSTORE_PASSWORD")
 val signingKeyAlias = System.getenv("CLOUDMUSIC_KEY_ALIAS")
 val signingKeyPassword = System.getenv("CLOUDMUSIC_KEY_PASSWORD")
@@ -18,6 +19,7 @@ android {
         targetSdk = 35
         versionCode = 3
         versionName = "0.3.0"
+        buildConfigField("String", "ACOUSTID_APP_KEY", "\"${acoustIdAppKey}\"")
     }
     signingConfigs {
         if (hasStableSigning) {
@@ -43,7 +45,7 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
     kotlinOptions { jvmTarget = "17" }
-    buildFeatures { compose = true }
+    buildFeatures { compose = true; buildConfig = true }
 }
 
 dependencies {
