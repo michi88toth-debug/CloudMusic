@@ -99,9 +99,9 @@ class ArtworkScanService : Service() {
     }
 
     private fun finish(message: String) {
+        updateNotification(message, 1, 1, false)
         getSharedPreferences(PREFS, MODE_PRIVATE).edit()
             .putBoolean("running", false).putString("message", message).apply()
-        updateNotification(message, 1, 1, false)
         stopForeground(STOP_FOREGROUND_DETACH)
         stopSelf()
     }
