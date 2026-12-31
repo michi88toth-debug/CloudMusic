@@ -181,6 +181,45 @@ internal object AcoustIdArtworkResolver {
         } catch (_: Exception) { null }
     }
 
+    /**
+     * Identifies an album from several independent tracks. A release is accepted
+     * only when multiple tracks independently point to the same normalized release
+     * title; this prevents a shared single from deciding the album artwork alone.
+     */
+    suspend fun resolveAlbum(
+        context: Context,
+        tracks: List<CloudTrack>,
+        artist: String,
+        album: String,
+        albumVariants: List<String>,
+        artistVariants: List<String>
+    ): Pair<String, String>? = withContext(Dispatchers.IO) {
+        val candidates = tracks.asSequence()
+            .filter { it.streamUrl.isNotBlank() }
+            .distinctBy { it.title.ifBlank { it.name } .lowercase().trim() }
+            .take(5)
+            .toList()
+        if (candidates.isEmpty()) return@withContext null
+        val matches = mutableListOf<Pair<String, String>>()
+        for (track in candidates) {
+            val match = resolve(
+                context, track.id, track.streamUrl, artist, album,
+                albumVariants, artistVariants
+            ) ?: continue
+            matches += match
+        }
+        if (matches.isEmpty()) return@withContext null
+        fun normalized(value: String): String =
+            value.lowercase().replace(Regex("[^\\p{L}\\p{N}]"), "")
+        val grouped = matches.groupBy { normalized(it.second) }
+            .filterKeys { it.isNotBlank() }
+        val winner = grouped.values.maxByOrNull { it.size } ?: return@withContext null
+        // With multiple local tracks, require agreement from at least two.
+        // A one-track album remains eligible when it genuinely has only one track.
+        if (candidates.size > 1 && winner.size < 2) return@withContext null
+        winner.first()
+    }
+
     private fun resolveCover(releaseIdRaw: String, groupId: String, albumVariants: List<String>): String? {
         var releaseId = releaseIdRaw
         if (groupId.isNotBlank()) {
