@@ -1287,7 +1287,7 @@ fun PlayerScreen() {
                                                         volumeTitles = tracksForBook.map { audiobookVolumeKey(it).substringAfterLast("/") }.distinct()
                                                     )
                                                 }
-                                                val result = audiobookArtworkManager.fillMissing(books, forceRefresh = true) { done, total ->
+                                                val result = audiobookArtworkManager.fillMissing(books, forceRefresh = false) { done, total ->
                                                     audiobookArtworkProgress = done to total
                                                 }
                                                 status = "Hörbuchcover neu gefunden/ersetzt: ${result.added}. Ohne passenden Treffer unverändert: ${result.skipped}."
@@ -1306,7 +1306,7 @@ fun PlayerScreen() {
                                         artworkBusy = true
                                         status = "Vorhandene Künstlerbilder und Album-Cover werden ersetzt und neu gesucht …"
                                         try {
-                                            val result = artworkManager.fillMissing(cloudTracks, forceRefresh = true) { done, total ->
+                                            val result = artworkManager.fillMissing(cloudTracks, forceRefresh = false) { done, total ->
                                                 // Show the total immediately, then refresh the counter at the scan's throttled intervals.
                                                 // ArtworkManager reports the initial (0, total), every 8 items, and the final count.
                                                 artworkProgress = done to total
