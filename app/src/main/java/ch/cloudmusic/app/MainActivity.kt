@@ -678,6 +678,12 @@ fun PlayerScreen() {
         val tracksByFolderTree: Map<String, List<CloudTrack>> = emptyMap()
     )
     var musicIndex by remember { mutableStateOf(MusicIndex()) }
+    // Sortiere Ordner anhand des neuesten Veröffentlichungsdatums ihrer enthaltenen Alben.
+    // So folgen Künstlerordner und Albumordner derselben chronologischen Logik wie die Albumansicht.
+    fun folderReleaseDate(path: String): String? =
+        musicIndex.tracksByFolderTree[path].orEmpty().asSequence()
+            .mapNotNull { track -> artworkManager.releaseDate(artistOf(track), albumOf(track)) }
+            .maxOrNull()
     LaunchedEffect(cloudTracks) {
         val snapshot = cloudTracks
         val built = withContext(Dispatchers.Default) {
@@ -1361,10 +1367,13 @@ fun PlayerScreen() {
                     val folderName = selectedPath.substringAfterLast("/")
                     val folderPaths = musicIndex.folderPaths
                     val prefix = "$selectedPath/"
-                    val childFolders = remember(folderPaths, selectedPath) {
+                    val childFolders = remember(folderPaths, selectedPath, musicIndex.tracksByFolderTree) {
                         folderPaths.filter { it.startsWith(prefix) }
                             .mapNotNull { path -> path.removePrefix(prefix).substringBefore("/").takeIf { it.isNotBlank() } }
-                            .distinct().sortedBy { it.lowercase() }
+                            .distinct()
+                            .sortedWith(compareByDescending<String> { folder ->
+                                folderReleaseDate("$selectedPath/$folder") ?: ""
+                            }.thenBy { it.lowercase() })
                     }
                     val tracksInFolder = musicIndex.tracksByFolder[selectedPath].orEmpty().sortedBy { it.name.lowercase() }
                     val descendantTracks = musicIndex.tracksByFolderTree[selectedPath].orEmpty()
@@ -1929,10 +1938,14 @@ fun PlayerScreen() {
                                 val selectedPath = selectedMusicFolder.orEmpty()
                                 val folderPaths = musicIndex.folderPaths
                                 val prefix = if (selectedPath.isBlank()) "" else "$selectedPath/"
-                                val childFolders = remember(folderPaths, selectedPath) {
+                                val childFolders = remember(folderPaths, selectedPath, musicIndex.tracksByFolderTree) {
                                     folderPaths.filter { it.startsWith(prefix) && it != selectedPath }
                                         .mapNotNull { path -> path.removePrefix(prefix).substringBefore("/").takeIf { it.isNotBlank() } }
-                                        .distinct().sortedBy { it.lowercase() }
+                                        .distinct()
+                                        .sortedWith(compareByDescending<String> { folder ->
+                                            val fullPath = if (selectedPath.isBlank()) folder else "$selectedPath/$folder"
+                                            folderReleaseDate(fullPath) ?: ""
+                                        }.thenBy { it.lowercase() })
                                 }
                                 val tracksInFolder = musicIndex.tracksByFolder[selectedPath].orEmpty()
                                 Row(Modifier.fillMaxWidth(), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
