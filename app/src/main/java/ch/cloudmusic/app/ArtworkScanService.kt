@@ -68,13 +68,13 @@ class ArtworkScanService : Service() {
                         tracks.add(CloudTrack(
                             id = item.optString("id"),
                             name = item.optString("name"),
-                            streamUrl = "",
+                            streamUrl = item.optString("streamUrl"),
                             artist = item.optString("artist"),
                             album = item.optString("album"),
                             title = item.optString("title")
                         ))
                     }
-                    val result = ArtworkManager(this@ArtworkScanService).fillMissing(tracks, forceRefresh = false, onProgress = progress)
+                    val result = ArtworkManager(this@ArtworkScanService).fillMissing(tracks, forceRefresh = true, onProgress = progress)
                     "Bildersuche abgeschlossen: ${result.artistsAdded} Künstlerbilder und ${result.albumsAdded} Album-Cover gespeichert. Bereits vorhandene Bilder blieben erhalten."
                 } else {
                     val array = json.getJSONArray("books")
@@ -86,7 +86,7 @@ class ArtworkScanService : Service() {
                         for (j in 0 until volumes.length()) volumeTitles.add(volumes.optString(j))
                         books.add(AudiobookArtworkManager.Book(item.optString("title"), item.optString("author"), volumeTitles))
                     }
-                    val result = AudiobookArtworkManager(this@ArtworkScanService).fillMissing(books, forceRefresh = false, onProgress = progress)
+                    val result = AudiobookArtworkManager(this@ArtworkScanService).fillMissing(books, forceRefresh = true, onProgress = progress)
                     "Hörbuchsuche abgeschlossen: ${result.added} Cover gespeichert, ${result.skipped} ohne neuen Treffer oder bereits vorhanden."
                 }
                 input.delete()
