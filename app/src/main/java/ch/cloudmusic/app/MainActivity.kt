@@ -1956,19 +1956,22 @@ fun PlayerScreen() {
                                             .mapNotNull { path -> path.removePrefix(prefix).substringBefore("/").takeIf { it.isNotBlank() } }
                                             .distinct()
                                             .toList()
-                                        // Calculate each folder's newest release date exactly once.
-                                        // Doing this inside the sort comparator repeatedly scanned all
-                                        // tracks in a subtree on the main thread and froze large libraries.
-                                        val releaseDates = children.associateWith { folder ->
-                                            val fullPath = if (selectedPath.isBlank()) folder else "$selectedPath/$folder"
-                                            folderTreeSnapshot[fullPath].orEmpty().asSequence()
-                                                .mapNotNull { track -> artworkManager.releaseDate(artistOf(track), albumOf(track)) }
-                                                .maxOrNull().orEmpty()
+                                        // Root folders on the Library page are alphabetical, as before.
+                                        // Only folders inside a selected folder use newest release date first.
+                                        if (selectedPath.isBlank()) {
+                                            children.sortedBy { it.lowercase() }
+                                        } else {
+                                            // Calculate each child folder's newest release date exactly once.
+                                            val releaseDates = children.associateWith { folder ->
+                                                folderTreeSnapshot["$selectedPath/$folder"].orEmpty().asSequence()
+                                                    .mapNotNull { track -> artworkManager.releaseDate(artistOf(track), albumOf(track)) }
+                                                    .maxOrNull().orEmpty()
+                                            }
+                                            children.sortedWith(
+                                                compareByDescending<String> { releaseDates[it].orEmpty() }
+                                                    .thenBy { it.lowercase() }
+                                            )
                                         }
-                                        children.sortedWith(
-                                            compareByDescending<String> { releaseDates[it].orEmpty() }
-                                                .thenBy { it.lowercase() }
-                                        )
                                     }
                                 }
                                 val tracksInFolder = musicIndex.tracksByFolder[selectedPath].orEmpty()
