@@ -17,6 +17,13 @@ FetchContent_GetProperties(kissfft)
 if(NOT kissfft_POPULATED)
     FetchContent_Populate(kissfft)
 endif()
+
+# Chromaprint 1.5.1 expects the legacy KissFFT tools/kiss_fftr.c path.
+# KissFFT 131.1.0 keeps this source in its repository root.
+file(MAKE_DIRECTORY "${kissfft_SOURCE_DIR}/tools")
+configure_file("${kissfft_SOURCE_DIR}/kiss_fftr.c" "${kissfft_SOURCE_DIR}/tools/kiss_fftr.c" COPYONLY)
+configure_file("${kissfft_SOURCE_DIR}/kiss_fftr.h" "${kissfft_SOURCE_DIR}/tools/kiss_fftr.h" COPYONLY)
+
 set(KISSFFT_ROOT "${kissfft_SOURCE_DIR}" CACHE PATH "" FORCE)
 set(KISSFFT_SOURCE_DIR "${kissfft_SOURCE_DIR}" CACHE PATH "" FORCE)
 
