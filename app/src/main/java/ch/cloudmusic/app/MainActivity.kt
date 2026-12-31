@@ -1943,14 +1943,33 @@ fun PlayerScreen() {
                                 val selectedPath = selectedMusicFolder.orEmpty()
                                 val folderPaths = musicIndex.folderPaths
                                 val prefix = if (selectedPath.isBlank()) "" else "$selectedPath/"
-                                val childFolders = remember(folderPaths, selectedPath, musicIndex.tracksByFolderTree) {
-                                    folderPaths.filter { it.startsWith(prefix) && it != selectedPath }
-                                        .mapNotNull { path -> path.removePrefix(prefix).substringBefore("/").takeIf { it.isNotBlank() } }
-                                        .distinct()
-                                        .sortedWith(compareByDescending<String> { folder ->
+                                val folderTreeSnapshot = musicIndex.tracksByFolderTree
+                                val childFolders by produceState(
+                                    initialValue = emptyList<String>(),
+                                    folderPaths,
+                                    selectedPath,
+                                    folderTreeSnapshot
+                                ) {
+                                    value = withContext(Dispatchers.Default) {
+                                        val children = folderPaths.asSequence()
+                                            .filter { it.startsWith(prefix) && it != selectedPath }
+                                            .mapNotNull { path -> path.removePrefix(prefix).substringBefore("/").takeIf { it.isNotBlank() } }
+                                            .distinct()
+                                            .toList()
+                                        // Calculate each folder's newest release date exactly once.
+                                        // Doing this inside the sort comparator repeatedly scanned all
+                                        // tracks in a subtree on the main thread and froze large libraries.
+                                        val releaseDates = children.associateWith { folder ->
                                             val fullPath = if (selectedPath.isBlank()) folder else "$selectedPath/$folder"
-                                            folderReleaseDate(fullPath) ?: ""
-                                        }.thenBy { it.lowercase() })
+                                            folderTreeSnapshot[fullPath].orEmpty().asSequence()
+                                                .mapNotNull { track -> artworkManager.releaseDate(artistOf(track), albumOf(track)) }
+                                                .maxOrNull().orEmpty()
+                                        }
+                                        children.sortedWith(
+                                            compareByDescending<String> { releaseDates[it].orEmpty() }
+                                                .thenBy { it.lowercase() }
+                                        )
+                                    }
                                 }
                                 val tracksInFolder = musicIndex.tracksByFolder[selectedPath].orEmpty()
                                 Row(Modifier.fillMaxWidth(), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
