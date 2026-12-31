@@ -1276,9 +1276,7 @@ fun PlayerScreen() {
                                     enabled = !audiobookArtworkBusy && audiobookTracks.isNotEmpty(),
                                     onClick = {
                                         menuExpanded = false
-                                        if (!audiobookArtworkBusy) scope.launch {
-                                            audiobookArtworkBusy = true
-                                            status = "Suche Hörbuchcover neu – Storytel und BookBeat zuerst …"
+                                        if (!audiobookArtworkBusy) {
                                             try {
                                                 val books = audiobookTracks.groupBy { audiobookBookKey(it) }.map { (bookKey, tracksForBook) ->
                                                     AudiobookArtworkManager.Book(
@@ -1287,36 +1285,26 @@ fun PlayerScreen() {
                                                         volumeTitles = tracksForBook.map { audiobookVolumeKey(it).substringAfterLast("/") }.distinct()
                                                     )
                                                 }
-                                                val result = audiobookArtworkManager.fillMissing(books, forceRefresh = false) { done, total ->
-                                                    audiobookArtworkProgress = done to total
-                                                }
-                                                status = "Hörbuchcover neu gefunden/ersetzt: ${result.added}. Ohne passenden Treffer unverändert: ${result.skipped}."
-                                                artworkNotice = "Die Hörbuch-Bildersuche ist vollständig abgeschlossen. ${result.added} Cover wurden gespeichert oder ersetzt; ${result.skipped} blieben mangels passendem Treffer unverändert."
+                                                ArtworkScanService.startAudiobooks(ctx, books)
+                                                audiobookArtworkBusy = true
+                                                status = "Hörbuch-Bildersuche läuft im Hintergrund weiter. Du kannst Tothify minimieren."
                                             } catch (e: Exception) {
-                                                status = "Hörbuchcover konnten nicht vollständig ergänzt werden: ${e.message ?: "Unbekannter Fehler"}"
-                                                artworkNotice = "Die Hörbuch-Bildersuche war nicht erfolgreich abgeschlossen: ${e.message ?: "Unbekannter Fehler"}"
-                                            } finally { audiobookArtworkBusy = false }
+                                                status = "Hörbuch-Bildersuche konnte nicht gestartet werden: ${e.message ?: "Unbekannter Fehler"}"
+                                            }
                                         }
                                     }
                                 )
                             } else {
                                 DropdownMenuItem(text = { Text(if (artworkBusy) "Bilder werden neu gesucht …" else "Bilder und Cover neu suchen") }, enabled = !artworkBusy && cloudTracks.isNotEmpty(), onClick = {
                                     menuExpanded = false
-                                    if (!artworkBusy) scope.launch {
-                                        artworkBusy = true
-                                        status = "Vorhandene Künstlerbilder und Album-Cover werden ersetzt und neu gesucht …"
+                                    if (!artworkBusy) {
                                         try {
-                                            val result = artworkManager.fillMissing(cloudTracks, forceRefresh = false) { done, total ->
-                                                // Show the total immediately, then refresh the counter at the scan's throttled intervals.
-                                                // ArtworkManager reports the initial (0, total), every 8 items, and the final count.
-                                                artworkProgress = done to total
-                                            }
-                                            status = "Neusuche abgeschlossen: ${result.artistsAdded} Künstlerbilder, ${result.albumsAdded} Album-Cover neu gespeichert. Nicht gefundene Bilder bleiben leer."
-                                            artworkNotice = "Die Bildersuche ist vollständig abgeschlossen. ${result.artistsAdded} Künstlerbilder und ${result.albumsAdded} Album-Cover wurden gespeichert oder ersetzt. Nicht gefundene Bilder blieben leer."
+                                            ArtworkScanService.startMusic(ctx, cloudTracks)
+                                            artworkBusy = true
+                                            status = "Bildersuche läuft unabhängig vom geöffneten Bildschirm weiter. Du kannst Tothify minimieren."
                                         } catch (e: Exception) {
-                                            status = "Bilder konnten nicht vollständig ergänzt werden: ${e.message ?: "Unbekannter Fehler"}"
-                                            artworkNotice = "Die Bildersuche war nicht erfolgreich abgeschlossen: ${e.message ?: "Unbekannter Fehler"}"
-                                        } finally { artworkBusy = false }
+                                            status = "Bildersuche konnte nicht gestartet werden: ${e.message ?: "Unbekannter Fehler"}"
+                                        }
                                     }
                                 })
                             }
