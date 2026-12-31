@@ -145,8 +145,8 @@ internal object AcoustIdArtworkResolver {
                 val recordings = result.optJSONArray("recordings") ?: continue
                 for (j in 0 until recordings.length()) {
                     val recording = recordings.optJSONObject(j) ?: continue
-                    val releases = recording.optJSONArray("releases") ?: continue
-                    for (k in 0 until releases.length()) {
+                    val releases = recording.optJSONArray("releases")
+                    if (releases != null) for (k in 0 until releases.length()) {
                         val release = releases.optJSONObject(k) ?: continue
                         val title = release.optString("title")
                         val titleScore = albumVariants.maxOfOrNull { simpleScore(title, it) } ?: simpleScore(title, album)
