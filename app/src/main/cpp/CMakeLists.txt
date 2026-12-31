@@ -18,6 +18,7 @@ if(NOT kissfft_POPULATED)
     FetchContent_Populate(kissfft)
 endif()
 set(KISSFFT_ROOT "${kissfft_SOURCE_DIR}" CACHE PATH "" FORCE)
+set(KISSFFT_SOURCE_DIR "${kissfft_SOURCE_DIR}" CACHE PATH "" FORCE)
 
 FetchContent_Declare(chromaprint
     GIT_REPOSITORY https://github.com/acoustid/chromaprint.git
