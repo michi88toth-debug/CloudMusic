@@ -2084,7 +2084,7 @@ fun PlayerScreen() {
                                 if (showLibraryArtists) {
                                     if (musicIndex.artists.isEmpty()) Text("Noch keine Künstler – verbinde OneDrive über das Menü.", color = Color.LightGray)
                                     LazyRow(Modifier.fillMaxWidth(), state = artistRowState, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                        itemsIndexed(musicIndex.artists, key = { _, artist -> artist }) { _, artist ->
+                                        itemsIndexed(musicIndex.artists.sortedBy { it.lowercase() }, key = { _, artist -> artist }) { _, artist ->
                                             Column(Modifier.width(88.dp).clickable { selectedArtist = artist }, horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally) {
                                                 ArtworkImage(artworkManager.artistFile(artist), Modifier.size(76.dp), RoundedCornerShape(12.dp), artist.take(1).uppercase())
                                                 Spacer(Modifier.height(6.dp)); Text(artist, color = Color.White, modifier = Modifier.height(54.dp), maxLines = 3, style = MaterialTheme.typography.bodySmall, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
