@@ -96,6 +96,23 @@ class ArtworkManager(context: Context) {
     fun releaseDate(artist: String, album: String): String? =
         releaseDates[key(artist + "|||" + album)]
 
+    // The background artwork service owns a separate manager instance. Reload its
+    // persisted dates when the scan finishes so the open UI can immediately resort.
+    fun reloadReleaseDates() {
+        try {
+            val saved = JSONObject(releaseDateFile.readText())
+            val refreshed = mutableMapOf<String, String>()
+            val keys = saved.keys()
+            while (keys.hasNext()) {
+                val key = keys.next()
+                val value = saved.optString(key)
+                if (value.matches(Regex("\\d{4}-\\d{2}-\\d{2}"))) refreshed[key] = value
+            }
+            releaseDates.clear()
+            releaseDates.putAll(refreshed)
+        } catch (_: Exception) { }
+    }
+
     private fun saveReleaseDates() {
         try {
             val json = JSONObject()
