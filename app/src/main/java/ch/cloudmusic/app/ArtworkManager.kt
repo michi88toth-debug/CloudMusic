@@ -170,7 +170,7 @@ class ArtworkManager(context: Context) {
         for (artist in artists) {
             try {
                 val target = artistFile(artist)
-                if (target.exists() && target.length() > 0L) skipped++
+                if (!forceRefresh && target.exists() && target.length() > 0L) skipped++
                 else {
                     // Keep the previous image until a replacement has downloaded successfully.
                     val imageUrl = searchArtistImage(artist)
@@ -186,8 +186,8 @@ class ArtworkManager(context: Context) {
                 val target = albumFile(artist, album)
                 val cached = target.exists() && target.length() > 0L
                 val dateMissing = releaseDate(artist, album) == null
-                // Existing artwork is immutable during a missing-artwork scan, even if a caller requests refresh.
-                if (cached) {
+                // A forced full-library refresh rechecks existing artwork and replaces it only after a valid new image is downloaded.
+                if (cached && !forceRefresh) {
                     skipped++
                 } else {
                     val metadata = searchAlbumMetadata(
