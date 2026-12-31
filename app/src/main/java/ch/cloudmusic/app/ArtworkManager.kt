@@ -465,9 +465,38 @@ class ArtworkManager(context: Context) {
                 appContext, representativeTrack.id, representativeTrack.streamUrl,
                 artist, album, albums, artists
             )
-            if (acoustic != null) bestImage = acoustic
+            if (acoustic != null) {
+                // AcoustID identifies the actual release title. Re-query the high-resolution
+                // catalogues with that corrected title before falling back to the archive image.
+                val identifiedTitle = acoustic.second
+                val deezerRetry = searchDeezerArtistAlbums(artists, listOf(identifiedTitle))
+                val itunesRetry = searchIdentifiedItunesCover(artists, identifiedTitle)
+                bestImage = deezerRetry?.first ?: itunesRetry ?: acoustic.first
+            }
         }
         return bestImage to bestDate
+    }
+
+    private fun searchIdentifiedItunesCover(artists: List<String>, identifiedTitle: String): String? {
+        val terms = artists.take(4).map { "$it $identifiedTitle" } + identifiedTitle
+        for (term in terms.distinct()) {
+            val json = getJson("https://itunes.apple.com/search?term=" + enc(term) + "&entity=album&limit=100&country=CH") ?: continue
+            val results = json.optJSONArray("results") ?: continue
+            var bestUrl: String? = null
+            var bestScore = 0.0
+            for (i in 0 until results.length()) {
+                val item = results.optJSONObject(i) ?: continue
+                val titleScore = matchScore(item.optString("collectionName"), identifiedTitle)
+                val artistScore = artists.maxOfOrNull { matchScore(item.optString("artistName"), it) } ?: 0.0
+                if (titleScore < 0.72 || artistScore < 0.48) continue
+                val score = titleScore * 0.72 + artistScore * 0.28
+                val image = item.optString("artworkUrl100").replace("100x100bb", "1200x1200bb")
+                    .takeIf { it.startsWith("https://") } ?: continue
+                if (score > bestScore) { bestScore = score; bestUrl = image }
+            }
+            if (bestUrl != null) return bestUrl
+        }
+        return null
     }
 
     private fun searchDeezerArtistAlbums(
