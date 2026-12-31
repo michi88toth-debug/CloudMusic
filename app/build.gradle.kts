@@ -17,6 +17,7 @@ android {
         applicationId = "ch.cloudmusic.app"
         minSdk = 26
         targetSdk = 35
+    ndkVersion = "27.2.12479018"
         versionCode = 3
         versionName = "0.3.0"
         buildConfigField("String", "ACOUSTID_APP_KEY", "\"${acoustIdAppKey}\"")
@@ -46,6 +47,8 @@ android {
     }
     kotlinOptions { jvmTarget = "17" }
     buildFeatures { compose = true; buildConfig = true }
+    externalNativeBuild { cmake { path = file("src/main/cpp/CMakeLists.txt"); version = "3.22.1" } }
+    ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64") }
 }
 
 dependencies {
