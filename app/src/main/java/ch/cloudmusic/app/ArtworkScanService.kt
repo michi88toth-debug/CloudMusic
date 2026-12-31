@@ -77,7 +77,7 @@ class ArtworkScanService : Service() {
                         }
                     }
                     val result = ArtworkManager(this@ArtworkScanService).fillMissing(tracks, forceRefresh = true, onProgress = progress)
-                    "Bildersuche abgeschlossen: ${result.artistsAdded} Künstlerbilder und ${result.albumsAdded} Album-Cover gespeichert. Bereits vorhandene Bilder blieben erhalten."
+                    "Bildersuche abgeschlossen: ${result.artistsAdded} Künstlerbilder und ${result.albumsAdded} Album-Cover neu gespeichert; vorhandene Bilder wurden erneut geprüft."
                 } else {
                     val books = ArrayList<AudiobookArtworkManager.Book>()
                     input.bufferedReader().useLines { lines ->
@@ -143,6 +143,16 @@ class ArtworkScanService : Service() {
     }
 
     override fun onDestroy() {
+        // If Android or another component destroys the service before finish(),
+        // leave a durable explanation instead of a stale "running" state.
+        val prefs = getSharedPreferences(PREFS, MODE_PRIVATE)
+        if (prefs.getBoolean("running", false)) {
+            val done = prefs.getInt("done", 0)
+            val total = prefs.getInt("total", 0)
+            prefs.edit().putBoolean("running", false)
+                .putString("message", "Bildersuche unerwartet beendet ($done von $total). Bitte erneut starten; bereits gespeicherte neue Bilder bleiben erhalten.")
+                .apply()
+        }
         wakeLock?.let { if (it.isHeld) it.release() }
         serviceScope.cancel()
         super.onDestroy()
