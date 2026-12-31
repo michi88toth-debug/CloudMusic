@@ -1048,7 +1048,7 @@ class ArtworkManager(context: Context) {
 
 private object ArtworkBitmapCache {
     // Small process-wide cache: avoid repeated disk decoding and bound bitmap memory.
-    private val cache = object : android.util.LruCache<String, Bitmap>(4 * 1024 * 1024) {
+    private val cache = object : android.util.LruCache<String, Bitmap>(16 * 1024 * 1024) {
         override fun sizeOf(key: String, value: Bitmap): Int = value.byteCount
     }
     fun get(key: String): Bitmap? = cache.get(key)
@@ -1081,7 +1081,7 @@ fun ArtworkImage(file: File, modifier: Modifier, shape: Shape, fallback: String)
                         while (maxOf(bounds.outWidth, bounds.outHeight) / sample > 1024) sample *= 2
                         val options = BitmapFactory.Options().apply {
                             inSampleSize = sample.coerceAtLeast(1)
-                            inPreferredConfig = Bitmap.Config.RGB_565
+                            inPreferredConfig = Bitmap.Config.ARGB_8888
                         }
                         BitmapFactory.decodeFile(path, options)?.also { ArtworkBitmapCache.put(cacheKey, it) }?.asImageBitmap()
                     }
@@ -1440,7 +1440,7 @@ class AudiobookArtworkManager(context: Context) {
                 while (maxOf(bounds.outWidth, bounds.outHeight) / sample > 2048) sample *= 2
                 val options = BitmapFactory.Options().apply {
                     inSampleSize = sample
-                    inPreferredConfig = Bitmap.Config.RGB_565
+                    inPreferredConfig = Bitmap.Config.ARGB_8888
                 }
                 decoded = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options) ?: return false
                 val source = decoded!!
