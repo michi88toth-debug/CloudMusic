@@ -79,6 +79,9 @@ object ArtworkDiagnostics {
 
 class ArtworkManager(context: Context) {
     private val appContext = context.applicationContext
+    private companion object {
+        val RELEASE_DATE_REGEX = Regex("""\d{4}-\d{2}-\d{2}""")
+    }
     private val root = File(context.filesDir, "artwork").apply { mkdirs() }
     private val releaseDateFile = File(context.filesDir, "album_release_dates.json")
     private val releaseDates = mutableMapOf<String, String>().apply {
@@ -125,8 +128,9 @@ class ArtworkManager(context: Context) {
             }
         } catch (_: Exception) { }
     }
-    // Reuse each artist catalogue across all albums in one ArtworkManager session.
-    private val deezerArtistCatalogCache = mutableMapOf<String, List<JSONObject>>()
+    // Cache compact catalogue fields, never full JSONObject trees. Keep this bounded.
+    private data class DeezerAlbumEntry(val title: String, val cover: String, val releaseDate: String?)
+    private val deezerArtistCatalogCache = LinkedHashMap<String, List<DeezerAlbumEntry>>()
     // DreiMetadaten is a specialist catalogue for Die drei ??? and related series.
     // Load its compact catalogue once per ArtworkManager session, not once per album.
     private var dreiMetadatenCatalogLoaded = false
@@ -163,9 +167,15 @@ class ArtworkManager(context: Context) {
             if (artist.isNotBlank() && album.isNotBlank()) {
                 val albumKey = artist to album
                 albums.add(albumKey)
-                tracksByAlbum.getOrPut(albumKey) { mutableListOf() }.add(track)
+                // AcoustID needs only a few independent samples per album. Avoid retaining
+                // every CloudTrack a second time in another map for large libraries.
+                val samples = tracksByAlbum.getOrPut(albumKey) { mutableListOf() }
+                if (samples.size < 5) samples.add(track)
                 val rawTitle = track.title.ifBlank { track.name.substringAfterLast('/').substringBeforeLast('.') }.trim()
-                if (rawTitle.isNotBlank() && rawTitle.any(Char::isLetter)) trackTitlesByAlbum.getOrPut(albumKey) { LinkedHashSet() }.add(rawTitle)
+                if (rawTitle.isNotBlank() && rawTitle.any(Char::isLetter)) {
+                    val titles = trackTitlesByAlbum.getOrPut(albumKey) { LinkedHashSet() }
+                    if (titles.size < 20) titles.add(rawTitle)
+                }
                 val folderAlbum = musicFolders(track).lastOrNull().orEmpty().trim()
                 if (folderAlbum.isNotBlank() && normal(folderAlbum) != normal(album)) {
                     albumFolderNamesByAlbum.getOrPut(albumKey) { LinkedHashSet() }.add(folderAlbum)
@@ -539,10 +549,10 @@ class ArtworkManager(context: Context) {
                     }
                 }
                 val id = artistId
-                val loaded = mutableListOf<JSONObject>()
+                val loaded = mutableListOf<DeezerAlbumEntry>()
                 if (id != null) {
-                    // Deezer pages artist catalogues in batches of 100. Fetch subsequent
-                    // pages as well; large discographies must not silently stop at page one.
+                    // Read every catalogue page, but immediately discard each JSON page
+                    // after extracting only the fields needed for album matching.
                     var index = 0
                     val pageSize = 100
                     while (index < 2000) {
@@ -551,27 +561,32 @@ class ArtworkManager(context: Context) {
                         val pageItems = page.optJSONArray("data") ?: break
                         if (pageItems.length() == 0) break
                         for (i in 0 until pageItems.length()) {
-                            pageItems.optJSONObject(i)?.let { loaded.add(it) }
+                            val item = pageItems.optJSONObject(i) ?: continue
+                            val title = item.optString("title")
+                            val cover = item.optString("cover_xl").takeIf { it.startsWith("https://") }
+                                ?: item.optString("cover_big").takeIf { it.startsWith("https://") }
+                                ?: item.optString("cover_medium").takeIf { it.startsWith("https://") }
+                                ?: ""
+                            val date = item.optString("release_date").takeIf { it.matches(RELEASE_DATE_REGEX) }
+                            loaded.add(DeezerAlbumEntry(title, cover, date))
                         }
                         if (pageItems.length() < pageSize) break
                         index += pageSize
                     }
                 }
                 deezerArtistCatalogCache[cacheKey] = loaded
+                // Keep at most two compact artist catalogues in memory.
+                while (deezerArtistCatalogCache.size > 2) {
+                    val firstKey = deezerArtistCatalogCache.keys.firstOrNull() ?: break
+                    deezerArtistCatalogCache.remove(firstKey)
+                }
                 loaded
             }
 
             for (item in catalogItems) {
-                val title = item.optString("title")
-                val titleScore = albums.maxOfOrNull { matchScore(title, it) } ?: 0.0
-                if (titleScore < 0.68 || titleScore <= bestScore) continue
-                val cover = item.optString("cover_xl").takeIf { it.startsWith("https://") }
-                    ?: item.optString("cover_big").takeIf { it.startsWith("https://") }
-                    ?: item.optString("cover_medium").takeIf { it.startsWith("https://") }
-                    ?: continue
-                val date = item.optString("release_date")
-                    .takeIf { it.matches(Regex("\\d{4}-\\d{2}-\\d{2}")) }
-                best = Triple(cover, date, titleScore)
+                val titleScore = albums.maxOfOrNull { matchScore(item.title, it) } ?: 0.0
+                if (titleScore < 0.68 || titleScore <= bestScore || item.cover.isBlank()) continue
+                best = Triple(item.cover, item.releaseDate, titleScore)
                 bestScore = titleScore
             }
         }
