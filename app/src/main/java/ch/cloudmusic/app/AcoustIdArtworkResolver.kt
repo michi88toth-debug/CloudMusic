@@ -150,20 +150,24 @@ internal object AcoustIdArtworkResolver {
                         val release = releases.optJSONObject(k) ?: continue
                         val title = release.optString("title")
                         val titleScore = albumVariants.maxOfOrNull { simpleScore(title, it) } ?: simpleScore(title, album)
-                        if (titleScore < 0.68) continue
+                        if (titleScore < 0.62) continue
                         var releaseId = release.optString("id")
                         val groupId = release.optJSONObject("release-group")?.optString("id").orEmpty()
-                        // Resolve the release group through MusicBrainz before asking CAA;
-                        // this also recovers a release ID when AcoustID only returned a group.
-                        if (groupId.isNotBlank()) {
-                            val mbRelease = musicBrainzRelease(groupId, albumVariants)
-                            if (mbRelease.isNotBlank()) releaseId = mbRelease
+                        val image = resolveCover(releaseId, groupId, albumVariants) ?: continue
+                        if (score * 0.75 + titleScore * 0.25 > bestScore) {
+                            bestScore = score * 0.75 + titleScore * 0.25
+                            bestUrl = image
                         }
-                        val direct = if (releaseId.isNotBlank())
-                            cover("https://coverartarchive.org/release/$releaseId/front-500") else null
-                        val grouped = if (direct == null && groupId.isNotBlank())
-                            cover("https://coverartarchive.org/release-group/$groupId/front-500") else null
-                        val image = direct ?: grouped ?: continue
+                    }
+                    // Some AcoustID responses expose release groups separately from releases.
+                    val groups = recording.optJSONArray("releasegroups")
+                    if (groups != null) for (k in 0 until groups.length()) {
+                        val group = groups.optJSONObject(k) ?: continue
+                        val title = group.optString("title")
+                        val titleScore = albumVariants.maxOfOrNull { simpleScore(title, it) } ?: simpleScore(title, album)
+                        if (titleScore < 0.62) continue
+                        val groupId = group.optString("id")
+                        val image = resolveCover("", groupId, albumVariants) ?: continue
                         if (score * 0.75 + titleScore * 0.25 > bestScore) {
                             bestScore = score * 0.75 + titleScore * 0.25
                             bestUrl = image
@@ -174,6 +178,17 @@ internal object AcoustIdArtworkResolver {
             if (bestUrl != null) prefs.edit().putString(cacheKey, bestUrl).apply()
             bestUrl
         } catch (_: Exception) { null }
+    }
+
+    private fun resolveCover(releaseIdRaw: String, groupId: String, albumVariants: List<String>): String? {
+        var releaseId = releaseIdRaw
+        if (groupId.isNotBlank()) {
+            val mbRelease = musicBrainzRelease(groupId, albumVariants)
+            if (mbRelease.isNotBlank()) releaseId = mbRelease
+        }
+        if (releaseId.isNotBlank()) cover("https://coverartarchive.org/release/$releaseId/front-500")?.let { return it }
+        if (groupId.isNotBlank()) cover("https://coverartarchive.org/release-group/$groupId/front-500")?.let { return it }
+        return null
     }
 
     private fun musicBrainzRelease(groupId: String, albumVariants: List<String>): String {
