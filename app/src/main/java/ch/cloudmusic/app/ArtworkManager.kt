@@ -1392,11 +1392,40 @@ class AudiobookArtworkManager(context: Context) {
 
     // Google Books is a public catalogue search, not an Audible/BookBeat account scraper.
 
+    // Folder names are often series names, while the actual book title is one
+    // level below. Use volume-folder names and meaningful track names as evidence.
     private fun searchTitles(book: Book): List<String> =
-        (listOf(book.title) + book.volumeTitles.take(2) + book.trackTitles.take(3))
-            .map { it.replace(Regex("""(?i)\s*[\(\[\{（【]\s*(?:19|20)\d{2}\s*[\)\]\}）】]"""), "").trim() }
-            .filter { it.isNotBlank() && it.any(Char::isLetter) }
-            .distinctBy { normal(it) }.take(6)
+        (book.volumeTitles + listOf(book.title) + book.trackTitles)
+            .map { cleanCandidateTitle(it) }
+            .filter { it.isNotBlank() && it.any(Char::isLetter) && !isGenericTrackTitle(it) }
+            .distinctBy { normal(it) }.take(14)
+
+    private fun cleanCandidateTitle(raw: String): String = raw
+        .replace(Regex("""(?i)\s*[\(\[\{（【]\s*(?:19|20)\d{2}\s*[\)\]\}）】]"""), "")
+        .replace(Regex("""(?i)\.(mp3|m4a|m4b|aac|flac|ogg|opus|wav)$"""), "")
+        .replace(Regex("""^\s*\d{1,3}[\s._-]+"""), "")
+        .replace('_', ' ').trim()
+
+    private fun isGenericTrackTitle(value: String): Boolean {
+        val v = normal(value)
+        return v.matches(Regex("""(track|titel|kapitel|chapter|folge|teil|cd|disc)\d{0,3}""")) ||
+            v.matches(Regex("""(\d{1,3})""")) || v.length < 3
+    }
+
+    private fun candidateTitleScore(found: String, book: Book): Double {
+        val folderScore = book.volumeTitles.maxOfOrNull { matchScore(found, it) } ?: 0.0
+        val parentScore = matchScore(found, book.title)
+        val trackScores = book.trackTitles.asSequence()
+            .filterNot { isGenericTrackTitle(cleanCandidateTitle(it)) }
+            .map { matchScore(found, cleanCandidateTitle(it)) }
+            .filter { it >= 0.72 }
+            .sortedDescending().take(3).toList()
+        // A real volume-folder match is strongest; track-name agreement can
+        // rescue libraries whose folder is only a generic series name.
+        val trackEvidence = if (trackScores.isEmpty()) 0.0 else
+            trackScores.first() * 0.75 + (trackScores.drop(1).firstOrNull() ?: 0.0) * 0.25
+        return maxOf(folderScore, parentScore * 0.82, trackEvidence * 0.90)
+    }
 
     private fun searchStorytel(book: Book): String? {
         for (title in searchTitles(book)) {
@@ -1438,14 +1467,17 @@ class AudiobookArtworkManager(context: Context) {
         var bestScore = 0.0
         for (hit in hits) {
             if (!hit.cover.startsWith("https://")) continue
-            val titleScore = matchScore(hit.title, book.title)
+            val titleScore = candidateTitleScore(hit.title, book)
             val seriesScore = matchScore(hit.series, book.title)
             val volumeScore = book.volumeTitles.maxOfOrNull { matchScore(hit.title, it) } ?: 0.0
-            val score = maxOf(titleScore,
-                if (seriesScore >= 0.62) seriesScore * 0.30 + volumeScore * 0.70 else 0.0)
-            val adjusted = if (book.author.isNotBlank() && hit.author.isNotBlank() &&
-                matchScore(hit.author, book.author) >= 0.75) minOf(1.0, score + 0.04) else score
-            if (adjusted >= 0.72 && adjusted > bestScore) {
+            val authorScore = if (book.author.isNotBlank() && hit.author.isNotBlank())
+                matchScore(hit.author, book.author) else 0.0
+            if (book.author.isNotBlank() && hit.author.isNotBlank() && authorScore < 0.62) continue
+            val seriesEvidence = if (seriesScore >= 0.62 && volumeScore >= 0.68)
+                seriesScore * 0.25 + volumeScore * 0.75 else 0.0
+            val score = maxOf(titleScore, seriesEvidence)
+            val adjusted = score + if (authorScore >= 0.75) 0.06 else 0.0
+            if (adjusted >= 0.76 && adjusted > bestScore) {
                 bestScore = adjusted
                 best = hit.cover
             }
@@ -1581,12 +1613,10 @@ class AudiobookArtworkManager(context: Context) {
     }
 
     private fun searchGoogleBooks(book: Book): String? {
-        val queries = listOf(
-            "intitle:${book.title}" + if (book.author.isNotBlank()) " inauthor:${book.author}" else "",
-            book.title,
-            book.title.substringBefore(" - "),
-            book.title.substringBefore(":")
-        ).filter { it.isNotBlank() }.distinct()
+        val titleCandidates = searchTitles(book).take(10)
+        val queries = (titleCandidates.map { title ->
+            "intitle:$title" + if (book.author.isNotBlank()) " inauthor:${book.author}" else ""
+        } + titleCandidates).distinct().take(20)
         for (query in queries) {
             val json = getJson("https://www.googleapis.com/books/v1/volumes?q=" + enc(query) + "&maxResults=20")
                 ?: continue
@@ -1595,16 +1625,18 @@ class AudiobookArtworkManager(context: Context) {
             var bestScore = 0.0
             for (i in 0 until items.length()) {
                 val info = items.optJSONObject(i)?.optJSONObject("volumeInfo") ?: continue
-                val titleScore = matchScore(info.optString("title"), book.title)
-                if (titleScore < 0.72) continue
+                val titleScore = candidateTitleScore(info.optString("title"), book)
+                if (titleScore < 0.76) continue
                 val authors = info.optJSONArray("authors")
-                if (book.author.isNotBlank() && (authors == null ||
-                    (0 until authors.length()).none { matchScore(authors.optString(it), book.author) >= 0.78 })) continue
+                val authorScore = if (book.author.isBlank()) 0.0 else
+                    (0 until (authors?.length() ?: 0)).maxOfOrNull { matchScore(authors!!.optString(it), book.author) } ?: 0.0
+                if (book.author.isNotBlank() && authorScore < 0.72) continue
                 val links = info.optJSONObject("imageLinks") ?: continue
                 val url = links.optString("thumbnail").ifBlank { links.optString("smallThumbnail") }
                     .replace("http://", "https://")
-                if (url.startsWith("https://") && titleScore > bestScore) {
-                    bestScore = titleScore
+                val adjusted = titleScore + if (authorScore >= 0.78) 0.06 else 0.0
+                if (url.startsWith("https://") && adjusted > bestScore) {
+                    bestScore = adjusted
                     bestUrl = url
                 }
             }
@@ -1614,23 +1646,28 @@ class AudiobookArtworkManager(context: Context) {
     }
 
     private fun searchOpenLibrary(book: Book): String? {
-        val query = "https://openlibrary.org/search.json?title=" + enc(book.title) + "&limit=30"
-        val json = getJson(query) ?: return null
-        val docs = json.optJSONArray("docs") ?: return null
+        val candidates = searchTitles(book).take(10)
         var bestCover: String? = null
         var bestScore = 0.0
+        for (candidate in candidates) {
+        val query = "https://openlibrary.org/search.json?title=" + enc(candidate) + "&limit=30"
+        val json = getJson(query) ?: continue
+        val docs = json.optJSONArray("docs") ?: continue
         for (i in 0 until docs.length()) {
             val doc = docs.optJSONObject(i) ?: continue
-            val titleScore = matchScore(doc.optString("title"), book.title)
-            if (titleScore < 0.72) continue
+            val titleScore = candidateTitleScore(doc.optString("title"), book)
+            if (titleScore < 0.76) continue
             val authors = doc.optJSONArray("author_name")
-            if (book.author.isNotBlank() && (authors == null ||
-                (0 until authors.length()).none { matchScore(authors.optString(it), book.author) >= 0.78 })) continue
+            val authorScore = if (book.author.isBlank()) 0.0 else
+                (0 until (authors?.length() ?: 0)).maxOfOrNull { matchScore(authors!!.optString(it), book.author) } ?: 0.0
+            if (book.author.isNotBlank() && authorScore < 0.72) continue
             val coverId = doc.optInt("cover_i", 0)
-            if (coverId > 0 && titleScore > bestScore) {
-                bestScore = titleScore
+            val adjusted = titleScore + if (authorScore >= 0.78) 0.06 else 0.0
+            if (coverId > 0 && adjusted > bestScore) {
+                bestScore = adjusted
                 bestCover = "https://covers.openlibrary.org/b/id/$coverId-M.jpg"
             }
+        }
         }
         return bestCover
     }
