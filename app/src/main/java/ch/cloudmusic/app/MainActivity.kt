@@ -1874,33 +1874,50 @@ fun PlayerScreen() {
                                     Text(p.getInt("count", 0).toString() + " Hörbuchtitel gefunden", color = Color.LightGray)
                                 }
                             }
-                            val visibleOffline = offlineCollections.filter { if (audiobookMode) it.kind == "audiobook" else it.kind == "music_album" || it.kind == "music_playlist" || it.kind == "music_folder" }
+                            val visibleOffline = offlineCollections.filter { if (audiobookMode) it.kind == "audiobook" || it.kind == "audiobook_volume" else it.kind == "music_album" || it.kind == "music_playlist" || it.kind == "music_folder" }
                             Text("OFFLINE VERFÜGBAR", color = Color(0xFF1ED760), style = MaterialTheme.typography.titleSmall)
                             if (visibleOffline.isEmpty()) Text("Noch keine Downloads gespeichert.", color = Color.LightGray)
-                            visibleOffline.forEach { saved ->
+                            if (audiobookMode) {
+                                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                    visibleOffline.forEach { saved ->
+                                        val volumeOffline = saved.kind == "audiobook_volume"
+                                        val volumeKey = saved.key.removePrefix("audiobook_volume:")
+                                        val bookKey = if (volumeOffline) volumeKey.substringBeforeLast("/", "") else saved.key.removePrefix("audiobook:")
+                                        Column(Modifier.width(112.dp), horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally) {
+                                            Box {
+                                                ArtworkImage(audiobookArtworkManager.bookFile(saved.title, ""), Modifier.size(104.dp).clickable {
+                                                    selectedAudiobookAlbum = bookKey
+                                                    selectedAudiobookVolume = if (volumeOffline) volumeKey else null
+                                                    homeTab = 2
+                                                }, RoundedCornerShape(12.dp), "♫")
+                                                IconButton(onClick = {
+                                                    val savedTracks = saved.trackIds.mapNotNull { id -> audiobookTracks.firstOrNull { it.id == id } }
+                                                    toggleOfflineCollection(saved.key, saved.kind, saved.title, savedTracks)
+                                                }, modifier = Modifier.align(androidx.compose.ui.Alignment.BottomEnd)) {
+                                                    Icon(Icons.Default.OfflinePin, "Offline-Speicherung entfernen", tint = Color.White)
+                                                }
+                                            }
+                                            Spacer(Modifier.height(5.dp))
+                                            Text(saved.title, color = Color.White, modifier = Modifier.fillMaxWidth().height(54.dp), maxLines = 3, minLines = 3, textAlign = androidx.compose.ui.text.style.TextAlign.Center, style = MaterialTheme.typography.bodySmall, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                                        }
+                                    }
+                                }
+                            } else visibleOffline.forEach { saved ->
                                 Surface(Modifier.fillMaxWidth().padding(vertical = 3.dp), color = Color(0xFF1B241E), shape = RoundedCornerShape(24.dp)) {
                                     Row(Modifier.padding(10.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                                         Column(Modifier.weight(1f).clickable {
                                             when (saved.kind) {
-                                                "audiobook" -> { selectedAudiobookAlbum = saved.key.removePrefix("audiobook:"); selectedAudiobookVolume = null; homeTab = 2 }
                                                 "music_playlist" -> { activePlaylist = saved.title; homeTab = 2 }
                                                 "music_album" -> { val pair = saved.key.removePrefix("music_album:"); selectedArtist = pair.substringBefore("|||"); selectedArtistAlbum = pair.substringAfter("|||"); homeTab = 2 }
                                             }
                                         }) {
                                             Text(saved.title, color = Color.White)
-                                            Text(if (saved.kind == "music_playlist") "Playlist" else if (saved.kind == "audiobook") "Hörbuch" else if (saved.kind == "music_folder") "Ordner" else "Album", color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
+                                            Text(if (saved.kind == "music_playlist") "Playlist" else if (saved.kind == "music_folder") "Ordner" else "Album", color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
                                         }
-                                        OfflineDownloadButton(
-                                            enabled = offlineBusyKey == null,
-                                            busy = offlineBusyKey == saved.key,
-                                            progress = offlineProgress,
-                                            contentDescription = "Offline-Speicherung entfernen",
-                                            onClick = {
-                                                val sourceTracks = if (saved.kind == "audiobook") audiobookTracks else cloudTracks
-                                                val savedTracks = saved.trackIds.mapNotNull { id -> sourceTracks.firstOrNull { it.id == id } }
-                                                toggleOfflineCollection(saved.key, saved.kind, saved.title, savedTracks)
-                                            }
-                                        )
+                                        OfflineDownloadButton(enabled = offlineBusyKey == null, busy = offlineBusyKey == saved.key, progress = offlineProgress, contentDescription = "Offline-Speicherung entfernen", onClick = {
+                                            val savedTracks = saved.trackIds.mapNotNull { id -> cloudTracks.firstOrNull { it.id == id } }
+                                            toggleOfflineCollection(saved.key, saved.kind, saved.title, savedTracks)
+                                        })
                                     }
                                 }
                             }
@@ -2363,7 +2380,7 @@ fun PlayerScreen() {
                                                     ctx.getSharedPreferences("cm_audiobooks", 0).edit().putStringSet("favorite_volumes", favoriteAudiobookVolumes).apply()
                                                 }) { Icon(if (favoriteAudiobookVolumes.contains(volumeKey)) Icons.Default.Star else Icons.Default.StarBorder, "Bandfavorit", tint = Color(0xFFFFD54F)) }
                                                 Spacer(Modifier.weight(1f))
-                                                OfflineDownloadButton(enabled = offlineBusyKey == null, busy = offlineBusyKey == volumeOfflineKey, progress = offlineProgress, contentDescription = "Band offline speichern", onClick = { toggleOfflineCollection(volumeOfflineKey, "audiobook", volumeTitle, volumeTracks) })
+                                                OfflineDownloadButton(enabled = offlineBusyKey == null, busy = offlineBusyKey == volumeOfflineKey, progress = offlineProgress, contentDescription = "Band offline speichern", onClick = { toggleOfflineCollection(volumeOfflineKey, "audiobook_volume", volumeTitle, volumeTracks) })
                                             }
                                         }
                                         itemsIndexed(volumeTracks) { _, track ->
