@@ -44,7 +44,7 @@ object AppBackup {
                 var entry = zip.nextEntry
                 var found = false
                 while (entry != null) {
-                    val name = entry.name.replace('\\\\', '/')
+                    val name = entry.name.replace('\\', '/')
                     require(!name.startsWith("/") && name.split("/").none { it == ".." }) { "Ungültiger Backup-Pfad" }
                     if (name == "backup-info.txt") found = true
                     if (!entry.isDirectory && (name.startsWith("files/") || name.startsWith("databases/") || name.startsWith("shared_prefs/")) && name != "files/offline_audio") {
