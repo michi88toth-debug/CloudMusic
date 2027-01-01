@@ -1304,8 +1304,23 @@ class AudiobookArtworkManager(context: Context) {
             }
         } catch (_: Exception) { }
     }
-    fun volumeReleaseDate(bookTitle: String, author: String, volumeTitle: String): String? =
-        releaseDates[key(bookTitle + "|||" + author + "|||" + volumeTitle)]
+    fun volumeReleaseDate(bookTitle: String, author: String, volumeTitle: String): String? {
+        // The foreground UI and scan service use separate manager instances.
+        // Reload the tiny date cache so sorting sees dates written by the service.
+        try {
+            val saved = JSONObject(releaseDateFile.readText())
+            val refreshed = mutableMapOf<String, String>()
+            val keys = saved.keys()
+            while (keys.hasNext()) {
+                val k = keys.next()
+                val value = saved.optString(k)
+                if (value.matches(Regex("\\d{4}(-\\d{2}(-\\d{2})?)?"))) refreshed[k] = value
+            }
+            releaseDates.clear()
+            releaseDates.putAll(refreshed)
+        } catch (_: Exception) { }
+        return releaseDates[key(bookTitle + "|||" + author + "|||" + volumeTitle)]
+    }
 
     private fun saveVolumeReleaseDates() {
         try {
