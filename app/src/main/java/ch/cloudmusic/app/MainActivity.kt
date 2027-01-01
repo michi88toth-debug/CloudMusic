@@ -2319,8 +2319,8 @@ fun PlayerScreen() {
                                             Spacer(Modifier.height(12.dp))
                                             Text(bookTitleForSort, color = Color.White, style = MaterialTheme.typography.headlineSmall, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                                             Text("${volumes.size} Bände", color = Color.LightGray)
-                                            IconButton(onClick = { favoriteAudiobooks = if (favoriteAudiobooks.contains(selectedAudiobookAlbum)) favoriteAudiobooks - selectedAudiobookAlbum!! else favoriteAudiobooks + selectedAudiobookAlbum!!; ctx.getSharedPreferences("cm_audiobooks", 0).edit().putStringSet("favorite_books", favoriteAudiobooks).apply() }) {
-                                                Icon(if (favoriteAudiobooks.contains(selectedAudiobookAlbum)) Icons.Default.Star else Icons.Default.StarBorder, "Serienfavorit", tint = Color(0xFFFFD54F))
+                                            IconButton(onClick = { favoriteAudiobooks = if (favoriteAudiobooks.contains(selectedAudiobookAlbum!!)) favoriteAudiobooks - selectedAudiobookAlbum!! else favoriteAudiobooks + selectedAudiobookAlbum!!; ctx.getSharedPreferences("cm_audiobooks", 0).edit().putStringSet("favorite_books", favoriteAudiobooks).apply() }) {
+                                                Icon(if (favoriteAudiobooks.contains(selectedAudiobookAlbum!!)) Icons.Default.Star else Icons.Default.StarBorder, "Serienfavorit", tint = Color(0xFFFFD54F))
                                             }
                                         }
                                         Text("BÄNDE", color = Color(0xFF1ED760), style = MaterialTheme.typography.titleSmall)
