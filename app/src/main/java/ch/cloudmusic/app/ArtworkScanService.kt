@@ -76,8 +76,8 @@ class ArtworkScanService : Service() {
                             }
                         }
                     }
-                    val result = ArtworkManager(this@ArtworkScanService).fillMissing(tracks, forceRefresh = true, onProgress = progress)
-                    "Bildersuche abgeschlossen: ${result.artistsAdded} Künstlerbilder und ${result.albumsAdded} Album-Cover neu gespeichert; vorhandene Bilder wurden erneut geprüft."
+                    val result = ArtworkManager(this@ArtworkScanService).fillMissing(tracks, forceRefresh = false, onProgress = progress)
+                    "Bildersuche abgeschlossen: ${result.artistsAdded} Künstlerbilder und ${result.albumsAdded} Album-Cover neu gespeichert; vorhandene Bilder wurden übersprungen."
                 } else {
                     val books = ArrayList<AudiobookArtworkManager.Book>()
                     input.bufferedReader().useLines { lines ->
