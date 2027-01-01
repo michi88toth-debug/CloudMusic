@@ -214,6 +214,7 @@ fun PlayerScreen() {
     var showLibraryArtists by remember { mutableStateOf(ctx.getSharedPreferences("cm_settings", 0).getBoolean("show_library_artists", true)) }
     var showArtistAlbums by remember { mutableStateOf(false) }
     var showSettings by remember { mutableStateOf(false) }
+    var showReconnectPrompt by remember { mutableStateOf(ctx.getSharedPreferences("tothify_backup", 0).getBoolean("needs_onedrive_reconnect", false)) }
     var showBackupMenu by remember { mutableStateOf(false) }
     var backupMessage by remember { mutableStateOf<String?>(null) }
     val backupExport = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { uri ->
@@ -991,6 +992,27 @@ fun PlayerScreen() {
         confirmButton = { TextButton(onClick = { showBackupMenu = false }) { Text("Schliessen") } }
     )
     if (backupMessage != null) AlertDialog(onDismissRequest = { backupMessage = null }, title = { Text("Datensicherung") }, text = { Text(backupMessage!!) }, confirmButton = { TextButton(onClick = { backupMessage = null }) { Text("OK") } })
+    if (showReconnectPrompt) AlertDialog(
+        onDismissRequest = { },
+        title = { Text("OneDrive erneut verbinden") },
+        text = { Text("Die Sicherung wurde wiederhergestellt. Verbinde OneDrive erneut, damit Musik- und Hörbuchordner wieder geladen werden können.") },
+        confirmButton = {
+            TextButton(onClick = {
+                scope.launch {
+                    try {
+                        status = "Microsoft-Anmeldung wird geöffnet …"
+                        oneDrive.signIn()
+                        ctx.getSharedPreferences("tothify_backup", 0).edit().putBoolean("needs_onedrive_reconnect", false).apply()
+                        showReconnectPrompt = false
+                        status = "OneDrive-Anmeldung abgeschlossen."
+                    } catch (e: Exception) {
+                        status = "OneDrive-Verbindung fehlgeschlagen: ${e.message ?: e.javaClass.simpleName}"
+                    }
+                }
+            }) { Text("OneDrive erneut verbinden") }
+        },
+        dismissButton = { TextButton(onClick = { showReconnectPrompt = false }) { Text("Später") } }
+    )
     if (showArtworkDiagnostics) AlertDialog(
         onDismissRequest = { showArtworkDiagnostics = false },
         title = { Text("Bilddiagnose") },
