@@ -1330,7 +1330,9 @@ fun PlayerScreen() {
                                                     AudiobookArtworkManager.Book(
                                                         title = bookKey.substringAfterLast("/"),
                                                         author = tracksForBook.firstOrNull()?.let { audiobookAuthor(it) }.orEmpty(),
-                                                        volumeTitles = tracksForBook.map { audiobookVolumeKey(it).substringAfterLast("/") }.distinct()
+                                                        volumeTitles = tracksForBook.map { audiobookVolumeKey(it).substringAfterLast("/") }.distinct(),
+                                                        trackTitles = tracksForBook.map { it.title.ifBlank { it.name.substringAfterLast("/").substringBeforeLast(".") } }
+                                                            .filter { it.isNotBlank() }.distinct().take(40)
                                                     )
                                                 }
                                                 ArtworkScanService.startAudiobooks(ctx, books)
