@@ -1538,7 +1538,9 @@ fun PlayerScreen() {
                             val streetrockIndex = pathParts.indexOfFirst { it.equals("Streetrock", ignoreCase = true) }
                             val streetrockDepth = if (streetrockIndex >= 0) pathParts.size - streetrockIndex - 1 else -1
                             val isStreetrockArtistContainer = streetrockIndex >= 0 &&
-                                (streetrockDepth == 0 || (streetrockDepth == 1 && pathParts.last().equals("RR", ignoreCase = true)))
+                                ((pathParts.lastOrNull()?.equals("Streetrock", ignoreCase = true) == true) ||
+                                    (pathParts.lastOrNull()?.equals("RR", ignoreCase = true) == true &&
+                                        pathParts.getOrNull(pathParts.lastIndex - 1)?.equals("Streetrock", ignoreCase = true) == true))
                             if (isStreetrockArtistContainer) {
                                 // Streetrock und Streetrock/RR enthalten Künstlerordner.
                                 children.sortedBy { it.lowercase() }
@@ -1640,7 +1642,9 @@ fun PlayerScreen() {
                                 val streetrockIndex = remember(folderPathParts) { folderPathParts.indexOfFirst { it.equals("Streetrock", ignoreCase = true) } }
                                 val streetrockDepth = if (streetrockIndex >= 0) folderPathParts.size - streetrockIndex - 1 else -1
                                 val isStreetrockArtistContainer = streetrockIndex >= 0 &&
-                                    (streetrockDepth == 0 || (streetrockDepth == 1 && folderPathParts.last().equals("RR", ignoreCase = true)))
+                                    ((folderPathParts.lastOrNull()?.equals("Streetrock", ignoreCase = true) == true) ||
+                                        (folderPathParts.lastOrNull()?.equals("RR", ignoreCase = true) == true &&
+                                            folderPathParts.getOrNull(folderPathParts.lastIndex - 1)?.equals("Streetrock", ignoreCase = true) == true))
                                 val isStreetrockAlbumContainer = streetrockIndex >= 0 && !isStreetrockArtistContainer
                                 LazyRow(
                                     modifier = Modifier.fillMaxWidth(),
@@ -2196,7 +2200,9 @@ fun PlayerScreen() {
                                         val streetrockIndex = pathParts.indexOfFirst { it.equals("Streetrock", ignoreCase = true) }
                                         val streetrockDepth = if (streetrockIndex >= 0) pathParts.size - streetrockIndex - 1 else -1
                                         val isStreetrockArtistContainer = streetrockIndex >= 0 &&
-                                            (streetrockDepth == 0 || (streetrockDepth == 1 && pathParts.last().equals("RR", ignoreCase = true)))
+                                ((pathParts.lastOrNull()?.equals("Streetrock", ignoreCase = true) == true) ||
+                                    (pathParts.lastOrNull()?.equals("RR", ignoreCase = true) == true &&
+                                        pathParts.getOrNull(pathParts.lastIndex - 1)?.equals("Streetrock", ignoreCase = true) == true))
                                         if (selectedPath.isBlank() || isStreetrockArtistContainer) {
                                             children.sortedBy { it.lowercase() }
                                         } else {
@@ -2233,7 +2239,9 @@ fun PlayerScreen() {
                                                 val streetrockIndex = remember(pathParts) { pathParts.indexOfFirst { it.equals("Streetrock", ignoreCase = true) } }
                                                 val streetrockDepth = if (streetrockIndex >= 0) pathParts.size - streetrockIndex - 1 else -1
                                                 val isStreetrockArtistContainer = streetrockIndex >= 0 &&
-                                                    (streetrockDepth == 0 || (streetrockDepth == 1 && pathParts.last().equals("RR", ignoreCase = true)))
+                                ((pathParts.lastOrNull()?.equals("Streetrock", ignoreCase = true) == true) ||
+                                    (pathParts.lastOrNull()?.equals("RR", ignoreCase = true) == true &&
+                                        pathParts.getOrNull(pathParts.lastIndex - 1)?.equals("Streetrock", ignoreCase = true) == true))
                                                 val isStreetrockAlbumContainer = streetrockIndex >= 0 && !isStreetrockArtistContainer
                                                 val folderImage by produceState<java.io.File?>(null, folder, musicIndex.artists, musicIndex.albumEntries, isStreetrockArtistContainer, isStreetrockAlbumContainer) {
                                                     value = withContext(Dispatchers.Default) {
