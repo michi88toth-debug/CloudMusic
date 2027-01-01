@@ -1371,7 +1371,7 @@ class AudiobookArtworkManager(context: Context) {
 
                 // Resolve a publication date for each volume, not just the parent
                 // book. Keep compact date strings in a small persistent cache.
-                for (volume in book.volumeTitles.distinctBy { normal(it) }.take(40)) {
+                for (volume in book.volumeTitles.distinctBy { normal(it) }.take(20)) {
                     val dateKey = key(book.title + "|||" + book.author + "|||" + volume)
                     if (!releaseDates.containsKey(dateKey)) {
                         val date = searchPublicationDate(volume, book.author)
@@ -1393,10 +1393,10 @@ class AudiobookArtworkManager(context: Context) {
     // Google Books is a public catalogue search, not an Audible/BookBeat account scraper.
 
     private fun searchTitles(book: Book): List<String> =
-        (listOf(book.title) + book.volumeTitles + book.trackTitles)
+        (listOf(book.title) + book.volumeTitles.take(2) + book.trackTitles.take(3))
             .map { it.replace(Regex("""(?i)\s*[\(\[\{（【]\s*(?:19|20)\d{2}\s*[\)\]\}）】]"""), "").trim() }
             .filter { it.isNotBlank() && it.any(Char::isLetter) }
-            .distinctBy { normal(it) }.take(12)
+            .distinctBy { normal(it) }.take(6)
 
     private fun searchStorytel(book: Book): String? {
         for (title in searchTitles(book)) {
