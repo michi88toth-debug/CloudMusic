@@ -1402,9 +1402,9 @@ class AudiobookArtworkManager(context: Context) {
     // level below. Use volume-folder names and meaningful track names as evidence.
     private fun searchTitles(book: Book): List<String> =
         (book.volumeTitles.map { "${book.title} $it" } + book.volumeTitles + listOf(book.title) + book.trackTitles)
-            .map { cleanCandidateTitle(it) }
+            .flatMap { raw -> spellingVariants(cleanCandidateTitle(raw)) }
             .filter { it.isNotBlank() && it.any(Char::isLetter) && !isGenericTrackTitle(it) }
-            .distinctBy { normal(it) }.take(14)
+            .distinctBy { normal(it) }.take(24)
 
     private fun cleanCandidateTitle(raw: String): String = raw
         .replace(Regex("""(?i)\s*[\(\[\{（【]\s*(?:19|20)\d{2}\s*[\)\]\}）】]"""), "")
@@ -1750,7 +1750,31 @@ class AudiobookArtworkManager(context: Context) {
 
     private fun key(value: String): String = MessageDigest.getInstance("SHA-256")
         .digest(value.trim().lowercase().toByteArray()).take(12).joinToString("") { "%02x".format(it) }
-    private fun normal(value: String): String = value.trim().lowercase().replace(Regex("[^\\p{L}\\p{N}]"), "")
+
+    // German spelling variants and punctuation must not prevent catalogue matching.
+    private fun normal(value: String): String {
+        var text = java.text.Normalizer.normalize(value.trim().lowercase(), java.text.Normalizer.Form.NFKC)
+            .replace("ä", "ae").replace("ö", "oe").replace("ü", "ue").replace("ß", "ss")
+        text = java.text.Normalizer.normalize(text, java.text.Normalizer.Form.NFD)
+            .replace(Regex("\\p{M}+"), "")
+        text = text.replace(Regex("""drei(?:e)?fragezeichen"""), "drei")
+            .replace(Regex("""0+(?=\\d)"""), "")
+        return text.replace(Regex("[^\\p{L}\\p{N}]"), "")
+    }
+
+    private fun spellingVariants(value: String): List<String> {
+        val base = value.trim()
+        if (base.isBlank()) return emptyList()
+        val variants = linkedSetOf(base)
+        variants += base.replace("ä", "ae", true).replace("ö", "oe", true).replace("ü", "ue", true)
+            .replace("ß", "ss", true)
+        variants += base.replace("ae", "ä", true).replace("oe", "ö", true).replace("ue", "ü", true)
+            .replace("ss", "ß", true)
+        variants += base.replace(Regex("""(?i)die\\s+drei\\s+fragezeichen"""), "Die drei ???")
+        variants += base.replace("???", "Fragezeichen")
+        return variants.filter { it.isNotBlank() }
+    }
+
     private fun matchScore(left: String, right: String): Double {
         // Ignore a release year appended in brackets to a folder/album title,
         // e.g. "Greatest Hits (2014)" versus "Greatest Hits".
