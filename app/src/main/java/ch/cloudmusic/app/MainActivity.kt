@@ -1003,6 +1003,12 @@ fun PlayerScreen() {
                     artworkDiagnosticsText = ArtworkDiagnostics.snapshot()
                     showArtworkDiagnostics = true
                 }, modifier = Modifier.fillMaxWidth()) { Text("Bild-Ladezeiten prüfen") }
+                OutlinedButton(
+                    onClick = { showResetConfirm = true },
+                    modifier = Modifier.fillMaxWidth(),
+                    border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFB86A6A)),
+                    colors = androidx.compose.material3.ButtonDefaults.outlinedButtonColors(contentColor = Color(0xFFFF8A80))
+                ) { Text(if (audiobookMode) "Hörbuchbibliothek zurücksetzen" else "Musikbibliothek zurücksetzen") }
             }
         },
         confirmButton = { TextButton(onClick = { showSettings = false }) { Text("Fertig") } }
@@ -1422,7 +1428,11 @@ fun PlayerScreen() {
                     }
                     Box {
                         IconButton(onClick = { menuExpanded = true }) { Icon(Icons.Default.Menu, contentDescription = "Menü", tint = Color.White) }
-                        DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
+                        DropdownMenu(
+                            expanded = menuExpanded,
+                            onDismissRequest = { menuExpanded = false },
+                            modifier = Modifier.background(Color(0xFF1B241E), RoundedCornerShape(18.dp))
+                        ) {
                             DropdownMenuItem(text = { Text("Musikordner festlegen") }, onClick = { menuExpanded = false; openOneDriveFolderPicker(false) })
                             DropdownMenuItem(text = { Text("Hörbuchordner festlegen") }, onClick = { menuExpanded = false; openOneDriveFolderPicker(true) })
                             DropdownMenuItem(text = { Text("Datenbank aktualisieren") }, onClick = { menuExpanded = false; rescanSavedLibrary(audiobookMode) })
@@ -1466,8 +1476,7 @@ fun PlayerScreen() {
                                     }
                                 })
                             }
-                            if (!audiobookMode) DropdownMenuItem(text = { Text("Einstellungen") }, onClick = { menuExpanded = false; showSettings = true })
-                            DropdownMenuItem(text = { Text("Bibliothek zurücksetzen") }, onClick = { menuExpanded = false; showResetConfirm = true })
+                            DropdownMenuItem(text = { Text("Einstellungen", color = Color.White) }, onClick = { menuExpanded = false; showSettings = true })
                         }
                     }
                 }
