@@ -55,7 +55,7 @@ object AppBackup {
             ZipInputStream(BufferedInputStream(input)).use { zip ->
                 while (true) {
                     val entry = zip.nextEntry ?: break
-                    val name = entry.name.replace('\\\\', '/')
+                    val name = entry.name.replace('\\', '/')
                     require(!name.startsWith("/") && name.split("/").none { it == ".." }) { "Ungültiger Backup-Pfad" }
                     if (name == "backup-info.txt") {
                         val marker = zip.readBytes().toString(Charsets.UTF_8)
