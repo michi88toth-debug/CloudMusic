@@ -125,6 +125,21 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
     }
+
+    fun restartAfterRestore() {
+        android.widget.Toast.makeText(this, "Wiederherstellung abgeschlossen. Tothify wird neu gestartet …", android.widget.Toast.LENGTH_LONG).show()
+        val launchIntent = Intent(this, MainActivity::class.java).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
+        }
+        val pending = android.app.PendingIntent.getActivity(
+            this, 7319, launchIntent,
+            android.app.PendingIntent.FLAG_CANCEL_CURRENT or android.app.PendingIntent.FLAG_IMMUTABLE
+        )
+        val alarm = getSystemService(android.content.Context.ALARM_SERVICE) as android.app.AlarmManager
+        alarm.set(android.app.AlarmManager.ELAPSED_REALTIME, android.os.SystemClock.elapsedRealtime() + 1200L, pending)
+        finishAffinity()
+        android.os.Process.killProcess(android.os.Process.myPid())
+    }
 }
 
 @OptIn(ExperimentalFoundationApi::class)
@@ -221,7 +236,7 @@ fun PlayerScreen() {
         if (uri != null) scope.launch { try { withContext(Dispatchers.IO) { AppBackup.export(ctx, uri) }; backupMessage = "Datensicherung gespeichert." } catch (e: Exception) { backupMessage = "Backup fehlgeschlagen: ${e.message}" } }
     }
     val backupImport = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) scope.launch { try { withContext(Dispatchers.IO) { AppBackup.restore(ctx, uri) }; backupMessage = "Wiederherstellung abgeschlossen. Bitte Tothify neu starten; danach wirst du zur OneDrive-Anmeldung aufgefordert." } catch (e: Exception) { backupMessage = "Wiederherstellung fehlgeschlagen: ${e.message}" } }
+        if (uri != null) scope.launch { try { withContext(Dispatchers.IO) { AppBackup.restore(ctx, uri) }; (ctx as? MainActivity)?.restartAfterRestore() } catch (e: Exception) { backupMessage = "Wiederherstellung fehlgeschlagen: ${e.message}" } }
     }
     val driveBackupCreate = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { uri ->
         if (uri != null) {
@@ -234,7 +249,7 @@ fun PlayerScreen() {
         if (uri != null) {
             try { ctx.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) } catch (_: Exception) { }
             AppBackup.saveDriveUri(ctx, uri)
-            scope.launch { try { withContext(Dispatchers.IO) { AppBackup.restore(ctx, uri) }; backupMessage = "Wiederherstellung abgeschlossen. Bitte Tothify neu starten; danach wirst du zur OneDrive-Anmeldung aufgefordert." } catch (e: Exception) { backupMessage = "Drive-Wiederherstellung fehlgeschlagen: ${e.message}" } }
+            scope.launch { try { withContext(Dispatchers.IO) { AppBackup.restore(ctx, uri) }; (ctx as? MainActivity)?.restartAfterRestore() } catch (e: Exception) { backupMessage = "Drive-Wiederherstellung fehlgeschlagen: ${e.message}" } }
         }
     }
     var showArtworkDiagnostics by remember { mutableStateOf(false) }
