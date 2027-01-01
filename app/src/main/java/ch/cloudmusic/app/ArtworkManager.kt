@@ -1343,7 +1343,7 @@ class AudiobookArtworkManager(context: Context) {
         .build()
 
     data class AudioSample(val id: String, val url: String, val title: String = "")
-    data class Book(val title: String, val author: String, val volumeTitles: List<String> = emptyList(), val trackTitles: List<String> = emptyList(), val audioSamples: List<AudioSample> = emptyList())
+    data class Book(val title: String, val author: String, val volumeTitles: List<String> = emptyList(), val trackTitles: List<String> = emptyList(), val audioSamples: List<AudioSample> = emptyList(), val speechHints: List<String> = emptyList())
     data class Result(val added: Int, val skipped: Int)
     private data class CatalogHit(val title: String, val author: String, val series: String, val cover: String)
 
@@ -1361,20 +1361,25 @@ class AudiobookArtworkManager(context: Context) {
         var added = 0
         var skipped = 0
         withContext(Dispatchers.Main) { onProgress(0, total) }
+        val speechRecognizer = if (uniqueBooks.any { it.audioSamples.isNotEmpty() }) AudiobookSpeechRecognizer.open(appContext) else null
+        try {
         for (book in uniqueBooks) {
             try {
                 val target = bookFile(book.title, book.author)
                 val cached = target.exists() && target.length() > 0L
                 // Refresh existing covers as well: only a valid, equal-or-higher
                 // resolution replacement is allowed to overwrite the current file.
-                // Optional audio fingerprint fallback. AcoustID primarily indexes music;
-                // accept a result only when its release title also agrees with this book's
-                // known folder/track names. Unmatched spoken recordings are not guessed.
-                val audioMatch = resolveAudiobookAudio(book)
-                val enrichedBook = if (audioMatch != null)
-                    book.copy(trackTitles = (book.trackTitles + audioMatch.second).distinct())
+                // Audiobooks are speech, not music. Do not send spoken recordings to
+                // AcoustID (a music fingerprint catalogue). Instead, transcribe a short
+                // local audio excerpt with the optional offline German Vosk model and use
+                // recognized phrases only as additional catalogue-search evidence.
+                val spokenText = book.audioSamples.asSequence()
+                    .mapNotNull { sample -> speechRecognizer?.transcribe(sample.url) }
+                    .firstOrNull { it.length >= 12 }
+                val enrichedBook = if (!spokenText.isNullOrBlank())
+                    book.copy(speechHints = (book.speechHints + spokenText).distinct())
                 else book
-                val image = audioMatch?.first ?: searchStorytel(enrichedBook) ?: searchBookBeat(enrichedBook)
+                val image = searchStorytel(enrichedBook) ?: searchBookBeat(enrichedBook)
                     ?: searchGoogleBooks(enrichedBook) ?: searchOpenLibrary(enrichedBook)
                 if (image != null && saveSmallWebp(image, target, forceRefresh)) added++ else skipped++
 
@@ -1393,38 +1398,23 @@ class AudiobookArtworkManager(context: Context) {
                 withContext(Dispatchers.Main) { onProgress(completed, total) }
             }
         }
+        } finally {
+            speechRecognizer?.close()
+        }
         saveVolumeReleaseDates()
         // Publish 100% only once every book lookup and cover write has returned.
         if (total > 0) withContext(Dispatchers.Main) { onProgress(completed, total) }
         Result(added, skipped)
     }
 
-    private suspend fun resolveAudiobookAudio(book: Book): Pair<String, String>? {
-        if (book.audioSamples.isEmpty() || !AcoustIdClient().isConfigured()) return null
-        val variants = (listOf(book.title) + book.volumeTitles + book.trackTitles)
-            .filter { it.isNotBlank() }.distinctBy { normal(it) }.take(30)
-        for (sample in book.audioSamples.take(3)) {
-            if (sample.url.isBlank()) continue
-            val match = AcoustIdArtworkResolver.resolve(
-                appContext,
-                sample.id.ifBlank { key(book.title + "|||" + sample.title) },
-                sample.url,
-                book.author,
-                sample.title.ifBlank { book.title },
-                variants,
-                emptyList()
-            )
-            if (match != null) return match
-        }
-        return null
-    }
+
 
     // Google Books is a public catalogue search, not an Audible/BookBeat account scraper.
 
     // Folder names are often series names, while the actual book title is one
     // level below. Use volume-folder names and meaningful track names as evidence.
     private fun searchTitles(book: Book): List<String> =
-        (book.volumeTitles + listOf(book.title) + book.trackTitles)
+        (book.volumeTitles + listOf(book.title) + book.trackTitles + book.speechHints)
             .map { cleanCandidateTitle(it) }
             .filter { it.isNotBlank() && it.any(Char::isLetter) && !isGenericTrackTitle(it) }
             .distinctBy { normal(it) }.take(14)
@@ -1449,11 +1439,17 @@ class AudiobookArtworkManager(context: Context) {
             .map { matchScore(found, cleanCandidateTitle(it)) }
             .filter { it >= 0.72 }
             .sortedDescending().take(3).toList()
-        // A real volume-folder match is strongest; track-name agreement can
-        // rescue libraries whose folder is only a generic series name.
+        val speechEvidence = book.speechHints.maxOfOrNull { hint ->
+            val normalizedHint = normal(hint)
+            val normalizedTitle = normal(found)
+            if (normalizedTitle.length >= 8 && normalizedHint.contains(normalizedTitle)) 0.84
+            else matchScore(found, hint)
+        } ?: 0.0
+        // Folder and track evidence remains strongest; spoken title phrases are
+        // corroborating evidence and cannot override an explicit conflicting author.
         val trackEvidence = if (trackScores.isEmpty()) 0.0 else
             trackScores.first() * 0.75 + (trackScores.drop(1).firstOrNull() ?: 0.0) * 0.25
-        return maxOf(folderScore, parentScore * 0.82, trackEvidence * 0.90)
+        return maxOf(folderScore, parentScore * 0.82, trackEvidence * 0.90, speechEvidence)
     }
 
     private fun searchStorytel(book: Book): String? {
