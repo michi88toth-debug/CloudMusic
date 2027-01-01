@@ -1498,19 +1498,30 @@ fun PlayerScreen() {
                                 .mapNotNull { path -> path.removePrefix(prefix).substringBefore("/").takeIf { it.isNotBlank() } }
                                 .distinct()
                                 .toList()
-                            val releaseDates = children.associateWith { folder ->
-                                val childPath = "$selectedPath/$folder"
-                                val childPrefix = "$childPath/"
-                                folderPaths.asSequence()
-                                    .filter { it == childPath || it.startsWith(childPrefix) }
-                                    .flatMap { path -> folderTracksSnapshot[path].orEmpty().asSequence() }
-                                    .mapNotNull { track -> artworkManager.releaseDate(artistOf(track), albumOf(track)) }
-                                    .maxOrNull().orEmpty()
+                            val pathParts = selectedPath.split('/').filter { it.isNotBlank() }
+                            val streetrockIndex = pathParts.indexOfFirst { it.equals("Streetrock", ignoreCase = true) }
+                            val streetrockDepth = if (streetrockIndex >= 0) pathParts.size - streetrockIndex - 1 else -1
+                            val isStreetrockArtistContainer = streetrockIndex >= 0 &&
+                                (streetrockDepth == 0 || (streetrockDepth == 1 && pathParts.last().equals("RR", ignoreCase = true)))
+                            if (isStreetrockArtistContainer) {
+                                // Streetrock und Streetrock/RR enthalten Künstlerordner.
+                                children.sortedBy { it.lowercase() }
+                            } else {
+                                // Albumordner innerhalb der Künstlerseiten bleiben nach Erscheinungsdatum sortiert.
+                                val releaseDates = children.associateWith { folder ->
+                                    val childPath = "$selectedPath/$folder"
+                                    val childPrefix = "$childPath/"
+                                    folderPaths.asSequence()
+                                        .filter { it == childPath || it.startsWith(childPrefix) }
+                                        .flatMap { path -> folderTracksSnapshot[path].orEmpty().asSequence() }
+                                        .mapNotNull { track -> artworkManager.releaseDate(artistOf(track), albumOf(track)) }
+                                        .maxOrNull().orEmpty()
+                                }
+                                children.sortedWith(
+                                    compareByDescending<String> { releaseDates[it].orEmpty() }
+                                        .thenBy { it.lowercase() }
+                                )
                             }
-                            children.sortedWith(
-                                compareByDescending<String> { releaseDates[it].orEmpty() }
-                                    .thenBy { it.lowercase() }
-                            )
                         }
                     }
                     val tracksInFolder = musicIndex.tracksByFolder[selectedPath].orEmpty().sortedBy { it.name.lowercase() }
@@ -1531,15 +1542,18 @@ fun PlayerScreen() {
                                     value = withContext(Dispatchers.Default) {
                                         val pathParts = selectedPath.split('/').filter { it.isNotBlank() }
                                         val streetrockIndex = pathParts.indexOfFirst { it.equals("Streetrock", ignoreCase = true) }
-                                        val isStreetrockRoot = streetrockIndex == pathParts.lastIndex
-                                        val isStreetrockArtistFolder = streetrockIndex >= 0 && streetrockIndex < pathParts.lastIndex
+                                        val streetrockDepth = if (streetrockIndex >= 0) pathParts.size - streetrockIndex - 1 else -1
+                                        val isStreetrockArtistPage = streetrockIndex >= 0 && (
+                                            (streetrockDepth == 1 && !pathParts.last().equals("RR", ignoreCase = true)) ||
+                                            (streetrockDepth == 2 && pathParts[streetrockIndex + 1].equals("RR", ignoreCase = true))
+                                        )
                                         val parentArtistName = selectedPath.substringBeforeLast('/', "").substringAfterLast('/')
                                         val artist = artworkManager.matchingArtist(folderName, musicIndex.artists)
                                         val parentArtist = artworkManager.matchingArtist(parentArtistName, musicIndex.artists)
                                         val album = artworkManager.matchingAlbum(folderName, musicIndex.albumEntries, parentArtist)
                                         when {
-                                            isStreetrockRoot -> artist?.let { artworkManager.artistFile(it) }
-                                            isStreetrockArtistFolder -> album?.let { artworkManager.albumFile(it.first, it.second) }
+                                            isStreetrockArtistPage -> artist?.let { artworkManager.artistFile(it) }
+                                            streetrockIndex >= 0 -> null
                                             else -> artist?.let { artworkManager.artistFile(it) }
                                                 ?: album?.let { artworkManager.albumFile(it.first, it.second) }
                                         }
@@ -1580,8 +1594,10 @@ fun PlayerScreen() {
                                 Spacer(Modifier.height(14.dp))
                                 val folderPathParts = remember(selectedPath) { selectedPath.split('/').filter { it.isNotBlank() } }
                                 val streetrockIndex = remember(folderPathParts) { folderPathParts.indexOfFirst { it.equals("Streetrock", ignoreCase = true) } }
-                                val isStreetrockRoot = streetrockIndex == folderPathParts.lastIndex
-                                val isStreetrockArtistFolder = streetrockIndex >= 0 && streetrockIndex < folderPathParts.lastIndex
+                                val streetrockDepth = if (streetrockIndex >= 0) folderPathParts.size - streetrockIndex - 1 else -1
+                                val isStreetrockArtistContainer = streetrockIndex >= 0 &&
+                                    (streetrockDepth == 0 || (streetrockDepth == 1 && folderPathParts.last().equals("RR", ignoreCase = true)))
+                                val isStreetrockAlbumContainer = streetrockIndex >= 0 && !isStreetrockArtistContainer
                                 LazyRow(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.spacedBy(14.dp),
@@ -1589,15 +1605,15 @@ fun PlayerScreen() {
                                 ) {
                                     itemsIndexed(childFolders, key = { _, folder -> folder }) { _, folder ->
                                         val childPath = "$selectedPath/$folder"
-                                        val folderImage by produceState<java.io.File?>(null, folder, musicIndex.artists, musicIndex.albumEntries, isStreetrockRoot, isStreetrockArtistFolder) {
+                                        val folderImage by produceState<java.io.File?>(null, folder, musicIndex.artists, musicIndex.albumEntries, isStreetrockArtistContainer, isStreetrockAlbumContainer) {
                                             value = withContext(Dispatchers.Default) {
                                                 val artist = artworkManager.matchingArtist(folder, musicIndex.artists)
                                                 val parentArtistName = selectedPath.substringAfterLast('/')
                                                 val parentArtist = artworkManager.matchingArtist(parentArtistName, musicIndex.artists)
                                                 val album = artworkManager.matchingAlbum(folder, musicIndex.albumEntries, parentArtist)
                                                 when {
-                                                    isStreetrockRoot -> artist?.let { artworkManager.artistFile(it) }
-                                                    isStreetrockArtistFolder -> album?.let { artworkManager.albumFile(it.first, it.second) }
+                                                    isStreetrockArtistContainer -> artist?.let { artworkManager.artistFile(it) }
+                                                    isStreetrockAlbumContainer -> album?.let { artworkManager.albumFile(it.first, it.second) }
                                                     else -> artist?.let { artworkManager.artistFile(it) }
                                                         ?: album?.let { artworkManager.albumFile(it.first, it.second) }
                                                 }
@@ -1631,7 +1647,12 @@ fun PlayerScreen() {
                             }
                         } else {
                             // Ordner mit Titeln verwenden exakt die Albumseiten-Struktur.
-                            LazyColumn(Modifier.fillMaxWidth().weight(1f)) {
+                            val albumFolderListState = rememberLazyListState()
+                            LaunchedEffect(selectedPath) {
+                                // Jede Albumseite beginnt bei jedem erneuten Öffnen wieder ganz oben.
+                                albumFolderListState.scrollToItem(0)
+                            }
+                            LazyColumn(Modifier.fillMaxWidth().weight(1f), state = albumFolderListState) {
                                 item {
                                     Column(Modifier.fillMaxWidth(), horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally) {
                                         Spacer(Modifier.height(10.dp))
@@ -2095,12 +2116,16 @@ fun PlayerScreen() {
                                             .mapNotNull { path -> path.removePrefix(prefix).substringBefore("/").takeIf { it.isNotBlank() } }
                                             .distinct()
                                             .toList()
-                                        // Root folders on the Library page are alphabetical, as before.
-                                        // Only folders inside a selected folder use newest release date first.
-                                        if (selectedPath.isBlank()) {
+                                        // Streetrock und Streetrock/RR enthalten Künstlerordner und bleiben alphabetisch.
+                                        val pathParts = selectedPath.split('/').filter { it.isNotBlank() }
+                                        val streetrockIndex = pathParts.indexOfFirst { it.equals("Streetrock", ignoreCase = true) }
+                                        val streetrockDepth = if (streetrockIndex >= 0) pathParts.size - streetrockIndex - 1 else -1
+                                        val isStreetrockArtistContainer = streetrockIndex >= 0 &&
+                                            (streetrockDepth == 0 || (streetrockDepth == 1 && pathParts.last().equals("RR", ignoreCase = true)))
+                                        if (selectedPath.isBlank() || isStreetrockArtistContainer) {
                                             children.sortedBy { it.lowercase() }
                                         } else {
-                                            // Calculate each child folder's newest release date exactly once.
+                                            // Albumordner unterhalb der Künstler bleiben nach Veröffentlichungsdatum sortiert.
                                             val releaseDates = children.associateWith { folder ->
                                                 val childPrefix = "$selectedPath/$folder/"
                                                 folderPaths.asSequence()
