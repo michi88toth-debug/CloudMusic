@@ -259,6 +259,7 @@ fun PlayerScreen() {
     var favoriteArtists by remember { mutableStateOf(ctx.getSharedPreferences("cm_settings", 0).getStringSet("favorite_artists", emptySet()).orEmpty()) }
     var favoriteAlbums by remember { mutableStateOf(ctx.getSharedPreferences("cm_settings", 0).getStringSet("favorite_albums", emptySet()).orEmpty()) }
     var favoriteAudiobooks by remember { mutableStateOf(ctx.getSharedPreferences("cm_audiobooks", 0).getStringSet("favorite_books", emptySet()).orEmpty()) }
+    var favoriteAudiobookVolumes by remember { mutableStateOf(ctx.getSharedPreferences("cm_audiobooks", 0).getStringSet("favorite_volumes", emptySet()).orEmpty()) }
     var recentTracks by remember { mutableStateOf(ctx.getSharedPreferences("cm_settings", 0).getStringSet("recent_tracks", emptySet()).orEmpty().toList()) }
     var recentArtists by remember { mutableStateOf(runCatching { val a = JSONArray(ctx.getSharedPreferences("cm_settings", 0).getString("recent_artists", "[]")); (0 until a.length()).map { a.getString(it) } }.getOrDefault(emptyList())) }
     var homeTab by remember { mutableStateOf(0) }
@@ -1858,9 +1859,14 @@ fun PlayerScreen() {
                                 }
                                 Text("FAVORITEN", color = Color(0xFF1ED760), style = MaterialTheme.typography.titleSmall)
                                 if (favoriteAudiobooks.isEmpty()) Text("Noch keine Hörbuch-Favoriten markiert.", color = Color.LightGray)
-                                favoriteAudiobooks.sortedBy { it.lowercase() }.forEach { book ->
-                                    Surface(Modifier.fillMaxWidth().padding(vertical = 3.dp).clickable { selectedAudiobookAlbum = book; selectedAudiobookVolume = null; homeTab = 2 }, color = Color(0xFF1B241E), shape = RoundedCornerShape(14.dp)) {
-                                        Row(Modifier.padding(12.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) { Icon(Icons.Default.Headphones, null, tint = Color(0xFF1ED760)); Spacer(Modifier.width(10.dp)); Text(book.substringAfterLast("/"), color = Color.White, modifier = Modifier.weight(1f)); Icon(Icons.Default.Star, null, tint = Color(0xFFFFD54F)) }
+                                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                    favoriteAudiobooks.sortedBy { it.lowercase() }.forEach { book ->
+                                        val title = book.substringAfterLast("/")
+                                        Column(Modifier.width(112.dp).clickable { selectedAudiobookAlbum = book; selectedAudiobookVolume = null; homeTab = 2 }, horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally) {
+                                            ArtworkImage(audiobookArtworkManager.bookFile(title, ""), Modifier.size(104.dp), RoundedCornerShape(12.dp), "♫")
+                                            Spacer(Modifier.height(5.dp))
+                                            Text(title, color = Color.White, modifier = Modifier.fillMaxWidth().height(54.dp), maxLines = 3, minLines = 3, textAlign = androidx.compose.ui.text.style.TextAlign.Center, style = MaterialTheme.typography.bodySmall, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                                        }
                                     }
                                 }
                                 if (audiobookBusy) {
@@ -2278,7 +2284,6 @@ fun PlayerScreen() {
                                     val books = remember(audiobookGroups) { audiobookGroups.keys.sortedBy { it.lowercase() } }
                                     LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(18.dp)) {
                                         item {
-                                            Text("SERIEN", color = Color(0xFF1ED760), style = MaterialTheme.typography.titleSmall)
                                             LazyRow(horizontalArrangement = Arrangement.spacedBy(14.dp), contentPadding = PaddingValues(vertical = 10.dp)) {
                                                 itemsIndexed(books, key = { _, book -> book }) { _, book ->
                                                     val bookTracks = audiobookGroups[book].orEmpty()
@@ -2291,7 +2296,7 @@ fun PlayerScreen() {
                                                                 Icon(Icons.Default.DownloadForOffline, "Serie offline speichern", tint = Color.White)
                                                             }
                                                         }
-                                                        Text(title, color = Color.White, modifier = Modifier.fillMaxWidth().padding(top = 6.dp), maxLines = 2, style = MaterialTheme.typography.bodySmall)
+                                                        Text(title, color = Color.White, modifier = Modifier.fillMaxWidth().height(54.dp).padding(top = 6.dp), maxLines = 3, minLines = 3, style = MaterialTheme.typography.bodySmall, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                                                         Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                                                             IconButton(onClick = { favoriteAudiobooks = if (favoriteAudiobooks.contains(book)) favoriteAudiobooks - book else favoriteAudiobooks + book; ctx.getSharedPreferences("cm_audiobooks", 0).edit().putStringSet("favorite_books", favoriteAudiobooks).apply() }) {
                                                                 Icon(if (favoriteAudiobooks.contains(book)) Icons.Default.Star else Icons.Default.StarBorder, "Serienfavorit", tint = Color(0xFFFFD54F))
@@ -2313,7 +2318,7 @@ fun PlayerScreen() {
                                             audiobookArtworkManager.volumeReleaseDate(bookTitleForSort, bookAuthorForSort, it.substringAfterLast("/")).orEmpty()
                                         }.thenBy { it.lowercase() }
                                     )
-                                    Column(Modifier.weight(1f).fillMaxWidth()) {
+                                    Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(bottom = 112.dp)) {
                                         Column(Modifier.fillMaxWidth(), horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally) {
                                             ArtworkImage(audiobookArtworkManager.bookFile(bookTitleForSort, bookAuthorForSort), Modifier.size(164.dp), RoundedCornerShape(16.dp), "♫")
                                             Spacer(Modifier.height(12.dp))
@@ -2330,16 +2335,37 @@ fun PlayerScreen() {
                                                 val volumeTracks = bookTracksForSort.filter { audiobookVolumeKey(it) == volume }
                                                 Column(Modifier.width(116.dp).clickable { selectedAudiobookVolume = volume }) {
                                                     ArtworkImage(audiobookArtworkManager.bookFile(volumeTitle, bookAuthorForSort), Modifier.size(112.dp), RoundedCornerShape(12.dp), "♫")
-                                                    Text(volumeTitle, color = Color.White, modifier = Modifier.fillMaxWidth().padding(top = 7.dp), maxLines = 3, style = MaterialTheme.typography.bodySmall)
+                                                    Text(volumeTitle, color = Color.White, modifier = Modifier.fillMaxWidth().height(54.dp).padding(top = 7.dp), maxLines = 3, minLines = 3, style = MaterialTheme.typography.bodySmall, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                                                     Text("${volumeTracks.size} Kapitel", color = Color.LightGray, style = MaterialTheme.typography.labelSmall)
                                                 }
                                             }
                                         }
                                     }
                                 } else {
-                                    Text(selectedAudiobookVolume!!.substringAfterLast("/"), color = Color.White, style = MaterialTheme.typography.titleMedium)
-                                    val volumeTracks = audiobookTracks.filter { audiobookBookKey(it) == selectedAudiobookAlbum && audiobookVolumeKey(it) == selectedAudiobookVolume }.sortedBy { it.name.lowercase() }
+                                    val volumeKey = selectedAudiobookVolume!!
+                                    val volumeTitle = volumeKey.substringAfterLast("/")
+                                    val volumeTracks = audiobookTracks.filter { audiobookBookKey(it) == selectedAudiobookAlbum && audiobookVolumeKey(it) == volumeKey }.sortedBy { it.name.lowercase() }
+                                    val parentBook = selectedAudiobookAlbum.orEmpty().substringAfterLast("/")
+                                    val volumeOfflineKey = "audiobook_volume:" + volumeKey
                                     LazyColumn(Modifier.weight(1f)) {
+                                        item {
+                                            Column(Modifier.fillMaxWidth(), horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally) {
+                                                Spacer(Modifier.height(10.dp))
+                                                ArtworkImage(audiobookArtworkManager.bookFile(volumeTitle, ""), Modifier.size(176.dp), RoundedCornerShape(12.dp), "♫")
+                                                Spacer(Modifier.height(14.dp))
+                                                Text(volumeTitle, color = Color.White, style = MaterialTheme.typography.headlineSmall, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                                                Spacer(Modifier.height(4.dp))
+                                                Text(parentBook, color = Color.LightGray, style = MaterialTheme.typography.titleMedium, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                                            }
+                                            Row(Modifier.fillMaxWidth(), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                                                IconButton(onClick = {
+                                                    favoriteAudiobookVolumes = if (favoriteAudiobookVolumes.contains(volumeKey)) favoriteAudiobookVolumes - volumeKey else favoriteAudiobookVolumes + volumeKey
+                                                    ctx.getSharedPreferences("cm_audiobooks", 0).edit().putStringSet("favorite_volumes", favoriteAudiobookVolumes).apply()
+                                                }) { Icon(if (favoriteAudiobookVolumes.contains(volumeKey)) Icons.Default.Star else Icons.Default.StarBorder, "Bandfavorit", tint = Color(0xFFFFD54F)) }
+                                                Spacer(Modifier.weight(1f))
+                                                OfflineDownloadButton(enabled = offlineBusyKey == null, busy = offlineBusyKey == volumeOfflineKey, progress = offlineProgress, contentDescription = "Band offline speichern", onClick = { toggleOfflineCollection(volumeOfflineKey, "audiobook", volumeTitle, volumeTracks) })
+                                            }
+                                        }
                                         itemsIndexed(volumeTracks) { _, track ->
                                             Row(Modifier.fillMaxWidth().clickable { playAudiobookVolume(selectedAudiobookAlbum!!, selectedAudiobookVolume!!, track.id) }.padding(12.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                                                 Icon(Icons.Default.Headphones, null, tint = Color(0xFF1ED760)); Spacer(Modifier.width(12.dp)); Text(track.name.substringAfterLast(" · "), color = Color.White)
