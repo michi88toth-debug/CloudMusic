@@ -2297,6 +2297,29 @@ fun PlayerScreen() {
                                 val audiobookGroups = remember(audiobookTracks) {
                                     audiobookTracks.groupBy { audiobookBookKey(it) }
                                 }
+                                if (selectedAudiobookAlbum != null) {
+                                    Row(Modifier.fillMaxWidth(), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                                        Text(if (selectedAudiobookVolume == null) "Hörbuch" else "Band", color = Color.LightGray)
+                                        Spacer(Modifier.weight(1f))
+                                        if (selectedAudiobookVolume == null) {
+                                            IconButton(onClick = {
+                                                val key = selectedAudiobookAlbum!!
+                                                favoriteAudiobooks = if (favoriteAudiobooks.contains(key)) favoriteAudiobooks - key else favoriteAudiobooks + key
+                                                ctx.getSharedPreferences("cm_audiobooks", 0).edit().putStringSet("favorite_books", favoriteAudiobooks).apply()
+                                            }) {
+                                                Icon(if (favoriteAudiobooks.contains(selectedAudiobookAlbum!!)) Icons.Default.Star else Icons.Default.StarBorder, "Hörbuchfavorit", tint = Color(0xFFFFD54F))
+                                            }
+                                        } else {
+                                            val key = selectedAudiobookVolume!!
+                                            IconButton(onClick = {
+                                                favoriteAudiobookVolumes = if (favoriteAudiobookVolumes.contains(key)) favoriteAudiobookVolumes - key else favoriteAudiobookVolumes + key
+                                                ctx.getSharedPreferences("cm_audiobooks", 0).edit().putStringSet("favorite_volumes", favoriteAudiobookVolumes).apply()
+                                            }) {
+                                                Icon(if (favoriteAudiobookVolumes.contains(key)) Icons.Default.Star else Icons.Default.StarBorder, "Bandfavorit", tint = Color(0xFFFFD54F))
+                                            }
+                                        }
+                                    }
+                                }
                                 if (selectedAudiobookAlbum == null) {
                                     val books = remember(audiobookGroups) { audiobookGroups.keys.sortedBy { it.lowercase() } }
                                     LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(18.dp)) {
@@ -2336,9 +2359,6 @@ fun PlayerScreen() {
                                             Spacer(Modifier.height(12.dp))
                                             Text(bookTitleForSort, color = Color.White, style = MaterialTheme.typography.headlineSmall, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                                             Text("${volumes.size} Bände", color = Color.LightGray)
-                                            IconButton(onClick = { favoriteAudiobooks = if (favoriteAudiobooks.contains(selectedAudiobookAlbum!!)) favoriteAudiobooks - selectedAudiobookAlbum!! else favoriteAudiobooks + selectedAudiobookAlbum!!; ctx.getSharedPreferences("cm_audiobooks", 0).edit().putStringSet("favorite_books", favoriteAudiobooks).apply() }) {
-                                                Icon(if (favoriteAudiobooks.contains(selectedAudiobookAlbum!!)) Icons.Default.Star else Icons.Default.StarBorder, "Serienfavorit", tint = Color(0xFFFFD54F))
-                                            }
                                         }
                                         Text("BÄNDE", color = Color(0xFF1ED760), style = MaterialTheme.typography.titleSmall)
                                         LazyRow(horizontalArrangement = Arrangement.spacedBy(14.dp), contentPadding = PaddingValues(vertical = 12.dp)) {
@@ -2370,10 +2390,6 @@ fun PlayerScreen() {
                                                 Text(parentBook, color = Color.LightGray, style = MaterialTheme.typography.titleMedium, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                                             }
                                             Row(Modifier.fillMaxWidth(), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-                                                IconButton(onClick = {
-                                                    favoriteAudiobookVolumes = if (favoriteAudiobookVolumes.contains(volumeKey)) favoriteAudiobookVolumes - volumeKey else favoriteAudiobookVolumes + volumeKey
-                                                    ctx.getSharedPreferences("cm_audiobooks", 0).edit().putStringSet("favorite_volumes", favoriteAudiobookVolumes).apply()
-                                                }) { Icon(if (favoriteAudiobookVolumes.contains(volumeKey)) Icons.Default.Star else Icons.Default.StarBorder, "Bandfavorit", tint = Color(0xFFFFD54F)) }
                                                 Spacer(Modifier.weight(1f))
                                                 OfflineDownloadButton(enabled = offlineBusyKey == null, busy = offlineBusyKey == volumeOfflineKey, progress = offlineProgress, contentDescription = "Band offline speichern", onClick = { toggleOfflineCollection(volumeOfflineKey, "audiobook_volume", volumeTitle, volumeTracks) })
                                             }
