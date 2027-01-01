@@ -1291,6 +1291,7 @@ fun PlaylistArtwork(
 
 /** Separate, compact artwork cache and public catalogue lookup for audiobooks. */
 class AudiobookArtworkManager(context: Context) {
+    private val appContext = context.applicationContext
     private val root = File(context.filesDir, "audiobook_artwork").apply { mkdirs() }
     private val releaseDateFile = File(context.filesDir, "audiobook_volume_release_dates.json")
     private val releaseDates = mutableMapOf<String, String>().apply {
@@ -1341,7 +1342,8 @@ class AudiobookArtworkManager(context: Context) {
         .callTimeout(15, TimeUnit.SECONDS)
         .build()
 
-    data class Book(val title: String, val author: String, val volumeTitles: List<String> = emptyList(), val trackTitles: List<String> = emptyList())
+    data class AudioSample(val id: String, val url: String, val title: String = "")
+    data class Book(val title: String, val author: String, val volumeTitles: List<String> = emptyList(), val trackTitles: List<String> = emptyList(), val audioSamples: List<AudioSample> = emptyList())
     data class Result(val added: Int, val skipped: Int)
     private data class CatalogHit(val title: String, val author: String, val series: String, val cover: String)
 
@@ -1365,8 +1367,15 @@ class AudiobookArtworkManager(context: Context) {
                 val cached = target.exists() && target.length() > 0L
                 // Refresh existing covers as well: only a valid, equal-or-higher
                 // resolution replacement is allowed to overwrite the current file.
-                val image = searchStorytel(book) ?: searchBookBeat(book)
-                    ?: searchGoogleBooks(book) ?: searchOpenLibrary(book)
+                // Optional audio fingerprint fallback. AcoustID primarily indexes music;
+                // accept a result only when its release title also agrees with this book's
+                // known folder/track names. Unmatched spoken recordings are not guessed.
+                val audioMatch = resolveAudiobookAudio(book)
+                val enrichedBook = if (audioMatch != null)
+                    book.copy(trackTitles = (book.trackTitles + audioMatch.second).distinct())
+                else book
+                val image = audioMatch?.first ?: searchStorytel(enrichedBook) ?: searchBookBeat(enrichedBook)
+                    ?: searchGoogleBooks(enrichedBook) ?: searchOpenLibrary(enrichedBook)
                 if (image != null && saveSmallWebp(image, target, forceRefresh)) added++ else skipped++
 
                 // Resolve a publication date for each volume, not just the parent
@@ -1388,6 +1397,26 @@ class AudiobookArtworkManager(context: Context) {
         // Publish 100% only once every book lookup and cover write has returned.
         if (total > 0) withContext(Dispatchers.Main) { onProgress(completed, total) }
         Result(added, skipped)
+    }
+
+    private suspend fun resolveAudiobookAudio(book: Book): Pair<String, String>? {
+        if (book.audioSamples.isEmpty() || !AcoustIdClient().isConfigured()) return null
+        val variants = (listOf(book.title) + book.volumeTitles + book.trackTitles)
+            .filter { it.isNotBlank() }.distinctBy { normal(it) }.take(30)
+        for (sample in book.audioSamples.take(3)) {
+            if (sample.url.isBlank()) continue
+            val match = AcoustIdArtworkResolver.resolve(
+                appContext,
+                sample.id.ifBlank { key(book.title + "|||" + sample.title) },
+                sample.url,
+                book.author,
+                sample.title.ifBlank { book.title },
+                variants,
+                emptyList()
+            )
+            if (match != null) return match
+        }
+        return null
     }
 
     // Google Books is a public catalogue search, not an Audible/BookBeat account scraper.
