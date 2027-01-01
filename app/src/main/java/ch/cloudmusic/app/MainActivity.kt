@@ -471,29 +471,23 @@ fun PlayerScreen() {
         } catch (_: Exception) { playlists = emptyMap() }
     }
     
-    // ArtworkScanService läuft unabhängig von der Activity. Den Fortschritt deshalb
-    // aus seinen persistenten Preferences zurücklesen, statt lokale 0/0-Statewerte
-    // stehen zu lassen, wenn die Activity neu aufgebaut oder wieder geöffnet wird.
-    LaunchedEffect(artworkBusy, audiobookArtworkBusy) {
-        if (!artworkBusy && !audiobookArtworkBusy) return@LaunchedEffect
+    // The music artwork scan runs independently of the Activity.
+    LaunchedEffect(artworkBusy) {
+        if (!artworkBusy) return@LaunchedEffect
         val prefs = ctx.getSharedPreferences("tothify_artwork_scan", 0)
         var observedRunning = false
         var startupWait = 0
-        while (artworkBusy || audiobookArtworkBusy) {
+        while (artworkBusy) {
             val running = prefs.getBoolean("running", false)
             val done = prefs.getInt("done", 0)
             val total = prefs.getInt("total", 0)
             val message = prefs.getString("message", "").orEmpty()
             if (running) observedRunning = true
-            if (artworkBusy) artworkProgress = done.coerceAtLeast(0) to total.coerceAtLeast(0)
-            if (audiobookArtworkBusy) audiobookArtworkProgress = done.coerceAtLeast(0) to total.coerceAtLeast(0)
+            artworkProgress = done.coerceAtLeast(0) to total.coerceAtLeast(0)
             if (!running && observedRunning) {
-                // Refresh the date cache written by the background service before
-                // the UI recomposes, so album and folder order updates immediately.
                 artworkManager.reloadReleaseDates()
                 if (message.isNotBlank()) status = message
                 artworkBusy = false
-                audiobookArtworkBusy = false
                 break
             }
             if (!running && !observedRunning) {
@@ -501,7 +495,6 @@ fun PlayerScreen() {
                 if (startupWait >= 30) {
                     status = if (message.isNotBlank()) message else "Bildersuche konnte nicht gestartet werden. Bitte erneut versuchen."
                     artworkBusy = false
-                    audiobookArtworkBusy = false
                     break
                 }
             }
@@ -2074,20 +2067,6 @@ fun PlayerScreen() {
                                         }
                                         LinearProgressIndicator(progress = if (total > 0) done.toFloat() / total else 0f, modifier = Modifier.fillMaxWidth(), color = Color(0xFF1ED760))
                                         Text("$done von $total Bildern/Covern geprüft", color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
-                                    }
-                                }
-                            }
-                            if (audiobookMode && audiobookArtworkBusy) {
-                                val (done, total) = audiobookArtworkProgress
-                                val percent = if (total > 0) (done * 100 / total) else 0
-                                Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF1B2922)), shape = RoundedCornerShape(18.dp)) {
-                                    Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
-                                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                            Text("Hörbuchcover", color = Color.White)
-                                            Text("$percent%", color = Color(0xFF1ED760), fontWeight = FontWeight.Bold)
-                                        }
-                                        LinearProgressIndicator(progress = if (total > 0) done.toFloat() / total else 0f, modifier = Modifier.fillMaxWidth(), color = Color(0xFF1ED760))
-                                        Text("$done von $total Covern geprüft", color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
                                     }
                                 }
                             }
