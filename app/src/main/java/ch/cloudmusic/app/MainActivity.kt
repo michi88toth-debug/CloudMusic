@@ -1450,7 +1450,16 @@ fun PlayerScreen() {
                                                         author = tracksForBook.firstOrNull()?.let { audiobookAuthor(it) }.orEmpty(),
                                                         volumeTitles = tracksForBook.map { audiobookVolumeKey(it).substringAfterLast("/") }.distinct(),
                                                         trackTitles = tracksForBook.map { it.title.ifBlank { it.name.substringAfterLast("/").substringBeforeLast(".") } }
-                                                            .filter { it.isNotBlank() }.distinct().take(40)
+                                                            .filter { it.isNotBlank() }.distinct().take(40),
+                                                        audioSamples = tracksForBook
+                                                            .groupBy { audiobookVolumeKey(it) }
+                                                            .values.mapNotNull { volumeTracks -> volumeTracks.firstOrNull { it.streamUrl.isNotBlank() } }
+                                                            .take(3)
+                                                            .map { track -> AudiobookArtworkManager.AudioSample(
+                                                                id = track.id,
+                                                                url = track.streamUrl,
+                                                                title = track.title.ifBlank { track.name.substringAfterLast("/").substringBeforeLast(".") }
+                                                            ) }
                                                     )
                                                 }
                                                 ArtworkScanService.startAudiobooks(ctx, books)
