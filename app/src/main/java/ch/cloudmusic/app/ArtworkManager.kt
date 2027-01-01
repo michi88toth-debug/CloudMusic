@@ -1426,17 +1426,9 @@ class AudiobookArtworkManager(context: Context) {
             .map { matchScore(found, cleanCandidateTitle(it)) }
             .filter { it >= 0.72 }
             .sortedDescending().take(3).toList()
-        val speechEvidence = book.speechHints.maxOfOrNull { hint ->
-            val normalizedHint = normal(hint)
-            val normalizedTitle = normal(found)
-            if (normalizedTitle.length >= 8 && normalizedHint.contains(normalizedTitle)) 0.84
-            else matchScore(found, hint)
-        } ?: 0.0
-        // Folder and track evidence remains strongest; spoken title phrases are
-        // corroborating evidence and cannot override an explicit conflicting author.
         val trackEvidence = if (trackScores.isEmpty()) 0.0 else
             trackScores.first() * 0.75 + (trackScores.drop(1).firstOrNull() ?: 0.0) * 0.25
-        return maxOf(folderScore, parentScore * 0.82, trackEvidence * 0.90, speechEvidence)
+        return maxOf(folderScore, parentScore * 0.82, trackEvidence * 0.90)
     }
 
     private fun searchStorytel(book: Book): String? {
