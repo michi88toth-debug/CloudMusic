@@ -1373,9 +1373,16 @@ class AudiobookArtworkManager(context: Context) {
                 // AcoustID (a music fingerprint catalogue). Instead, transcribe a short
                 // local audio excerpt with the optional offline German Vosk model and use
                 // recognized phrases only as additional catalogue-search evidence.
-                val spokenText = book.audioSamples.asSequence()
-                    .mapNotNull { sample -> speechRecognizer?.transcribe(sample.url) }
-                    .firstOrNull { it.length >= 12 }
+                var spokenText: String? = null
+                if (speechRecognizer != null) {
+                    for (sample in book.audioSamples) {
+                        val recognized = speechRecognizer.transcribe(sample.url)
+                        if (!recognized.isNullOrBlank() && recognized.length >= 12) {
+                            spokenText = recognized
+                            break
+                        }
+                    }
+                }
                 val enrichedBook = if (!spokenText.isNullOrBlank())
                     book.copy(speechHints = (book.speechHints + spokenText).distinct())
                 else book
