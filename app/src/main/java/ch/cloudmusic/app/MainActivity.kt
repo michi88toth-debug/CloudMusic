@@ -918,11 +918,17 @@ fun PlayerScreen() {
     }
 
     LaunchedEffect(audiobookController, audiobookTracks) {
-        runCatching {
-            val array = JSONArray(ctx.getSharedPreferences("cm_audiobooks", 0).getString("recent_books", "[]") ?: "[]")
-            audiobookRecent = (0 until array.length()).map { i ->
-                array.getJSONObject(i).let { AudiobookResume(it.getString("bookKey"), it.getString("trackId"), it.getString("volumeKey"), it.optLong("positionMs"), it.optLong("updatedAt")) }
-            }.sortedByDescending { it.updatedAt }.take(10)
+        // The playback service writes the resume index while listening. Refresh it
+        // independently of library scans so a newly started book appears immediately.
+        while (true) {
+            runCatching {
+                val array = JSONArray(ctx.getSharedPreferences("cm_audiobooks", 0).getString("recent_books", "[]") ?: "[]")
+                val latest = (0 until array.length()).map { i ->
+                    array.getJSONObject(i).let { AudiobookResume(it.getString("bookKey"), it.getString("trackId"), it.getString("volumeKey"), it.optLong("positionMs"), it.optLong("updatedAt")) }
+                }.sortedByDescending { it.updatedAt }.take(10)
+                if (latest != audiobookRecent) audiobookRecent = latest
+            }
+            delay(1000)
         }
     }
 
