@@ -87,7 +87,10 @@ class ArtworkScanService : Service() {
                                 val volumes = item.optJSONArray("volumes") ?: JSONArray()
                                 val volumeTitles = ArrayList<String>(volumes.length())
                                 for (j in 0 until volumes.length()) volumeTitles.add(volumes.optString(j))
-                                books.add(AudiobookArtworkManager.Book(item.optString("title"), item.optString("author"), volumeTitles))
+                                val trackTitlesJson = item.optJSONArray("trackTitles") ?: JSONArray()
+                                val trackTitles = ArrayList<String>(trackTitlesJson.length())
+                                for (j in 0 until trackTitlesJson.length()) trackTitles.add(trackTitlesJson.optString(j))
+                                books.add(AudiobookArtworkManager.Book(item.optString("title"), item.optString("author"), volumeTitles, trackTitles))
                             }
                         }
                     }
@@ -183,8 +186,10 @@ class ArtworkScanService : Service() {
                 books.forEach { book ->
                     val volumes = JSONArray()
                     book.volumeTitles.forEach { volumes.put(it) }
+                    val trackTitles = JSONArray()
+                    book.trackTitles.forEach { trackTitles.put(it) }
                     writer.append(JSONObject().put("title", book.title).put("author", book.author)
-                        .put("volumes", volumes).toString())
+                        .put("volumes", volumes).put("trackTitles", trackTitles).toString())
                     writer.newLine()
                 }
             }
