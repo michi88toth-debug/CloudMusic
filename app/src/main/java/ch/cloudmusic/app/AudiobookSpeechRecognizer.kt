@@ -82,30 +82,29 @@ internal class AudiobookSpeechRecognizer private constructor(
                 val outputIndex = codec.dequeueOutputBuffer(info, 10_000)
                 if (outputIndex >= 0) {
                     if (info.size > 0) {
-                        val buffer = codec.getOutputBuffer(outputIndex) ?: run {
-                            codec.releaseOutputBuffer(outputIndex, false)
-                            continue
-                        }
-                        buffer.position(info.offset)
-                        buffer.limit(info.offset + info.size)
-                        val samples = buffer.slice().order(java.nio.ByteOrder.LITTLE_ENDIAN).asShortBuffer()
-                        val frames = samples.remaining() / channels
-                        val mono = ArrayList<Short>()
-                        for (frame in 0 until frames) {
-                            val targetFrame = (frameCursor * TARGET_RATE) / sourceRate
-                            if (targetFrame > lastTargetFrame && decodedFrames < maxFrames) {
-                                var sum = 0
-                                for (channel in 0 until channels) sum += samples.get(frame * channels + channel).toInt()
-                                mono.add((sum / channels).toShort())
-                                lastTargetFrame = targetFrame
-                                decodedFrames++
+                        val buffer = codec.getOutputBuffer(outputIndex)
+                        if (buffer != null) {
+                            buffer.position(info.offset)
+                            buffer.limit(info.offset + info.size)
+                            val samples = buffer.slice().order(java.nio.ByteOrder.LITTLE_ENDIAN).asShortBuffer()
+                            val frames = samples.remaining() / channels
+                            val mono = ArrayList<Short>()
+                            for (frame in 0 until frames) {
+                                val targetFrame = (frameCursor * TARGET_RATE) / sourceRate
+                                if (targetFrame > lastTargetFrame && decodedFrames < maxFrames) {
+                                    var sum = 0
+                                    for (channel in 0 until channels) sum += samples.get(frame * channels + channel).toInt()
+                                    mono.add((sum / channels).toShort())
+                                    lastTargetFrame = targetFrame
+                                    decodedFrames++
+                                }
+                                frameCursor++
+                                if (decodedFrames >= maxFrames) break
                             }
-                            frameCursor++
-                            if (decodedFrames >= maxFrames) break
-                        }
-                        if (mono.isNotEmpty()) {
-                            val chunk = ShortArray(mono.size) { mono[it] }
-                            recognizer.acceptWaveForm(chunk, chunk.size)
+                            if (mono.isNotEmpty()) {
+                                val chunk = ShortArray(mono.size) { mono[it] }
+                                recognizer.acceptWaveForm(chunk, chunk.size)
+                            }
                         }
                     }
                     codec.releaseOutputBuffer(outputIndex, false)
@@ -130,7 +129,7 @@ internal class AudiobookSpeechRecognizer private constructor(
 
     companion object {
         private const val TARGET_RATE = 16000
-        private const val MAX_SECONDS = 35
+        private const val MAX_SECONDS = 20
         private const val MODEL_URL = "https://alphacephei.com/vosk/models/vosk-model-small-de-0.15.zip"
         private val http = OkHttpClient.Builder()
             .connectTimeout(20, TimeUnit.SECONDS)
