@@ -273,18 +273,15 @@ class LibraryScanService : Service() {
                         }
                     }
                 )
-                // Never replace a working library with an empty result caused by selecting
-                // the wrong OneDrive folder or by a temporary listing problem.
-                if (tracks.isEmpty()) {
-                    val kind = if (isAudiobook) "Hörbuch" else "Musik"
-                    throw IllegalStateException(
-                        "Keine $kind-Dateien im ausgewählten Ordner gefunden. Die bisherige Bibliothek bleibt erhalten. Bitte den richtigen übergeordneten Ordner auswählen."
-                    )
-                }
-                // Write the JSON array incrementally. JSONArray.toString() creates a second,
-                // potentially enormous copy of the complete library in memory and can crash
-                // Android with OutOfMemoryError on large OneDrive folders.
-                openFileOutput(outputName, MODE_PRIVATE).bufferedWriter(Charsets.UTF_8).use { writer ->
+                // An empty result is valid when OneDrive successfully confirms that the
+                // selected folder contains no audio files. Write to a temporary file first
+                // so a failed write never destroys the previously imported library.
+                val tempFile = java.io.File(filesDir, "$outputName.part")
+                val targetFile = getFileStreamPath(outputName)
+                val backupFile = java.io.File(filesDir, "$outputName.previous")
+                tempFile.delete()
+                // Write the JSON array incrementally to avoid a second huge in-memory copy.
+                java.io.BufferedWriter(java.io.OutputStreamWriter(java.io.FileOutputStream(tempFile), Charsets.UTF_8)).use { writer ->
                     writer.write("[")
                     tracks.forEachIndexed { index, track ->
                         if (index > 0) writer.write(",")
@@ -304,6 +301,19 @@ class LibraryScanService : Service() {
                     }
                     writer.write("]")
                 }
+                // Replace the old database only after the complete new JSON was written.
+                backupFile.delete()
+                val hadTarget = targetFile.exists()
+                if (hadTarget && !targetFile.renameTo(backupFile)) {
+                    tempFile.delete()
+                    throw IllegalStateException("Die bisherige Bibliothek konnte nicht für den Austausch gesichert werden.")
+                }
+                if (!tempFile.renameTo(targetFile)) {
+                    if (hadTarget) backupFile.renameTo(targetFile)
+                    tempFile.delete()
+                    throw IllegalStateException("Die aktualisierte Bibliothek konnte nicht übernommen werden.")
+                }
+                backupFile.delete()
                 prefs.edit().putBoolean("running", false).putBoolean("finished", true)
                     .putInt("count", tracks.size).putInt("total", tracks.size).putBoolean("counting", false)
                     .putString("status", "${tracks.size} von ${tracks.size} Titeln geladen.").apply()
