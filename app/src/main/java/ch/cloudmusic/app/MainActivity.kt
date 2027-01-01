@@ -142,6 +142,15 @@ class MainActivity : ComponentActivity() {
     }
 }
 
+@Composable
+private fun AudiobookFolderPlaceholder(modifier: Modifier = Modifier) {
+    Surface(modifier, color = Color(0xFF1B2922), shape = RoundedCornerShape(12.dp)) {
+        Box(contentAlignment = androidx.compose.ui.Alignment.Center) {
+            Icon(Icons.Default.Headphones, contentDescription = "Hörbuch-Platzhalter", tint = Color(0xFF1ED760), modifier = Modifier.size(42.dp))
+        }
+    }
+}
+
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun PlayerScreen() {
@@ -218,8 +227,10 @@ fun PlayerScreen() {
     }
     var searchType by remember { mutableStateOf("Titel") }
     var audiobookSearchType by remember { mutableStateOf("Serie") }
-    var playerPositionMs by remember { mutableLongStateOf(0L) }
-    var playerDurationMs by remember { mutableLongStateOf(0L) }
+    var musicPositionMs by remember { mutableLongStateOf(0L) }
+    var musicDurationMs by remember { mutableLongStateOf(0L) }
+    var audiobookPositionMs by remember { mutableLongStateOf(0L) }
+    var audiobookDurationMs by remember { mutableLongStateOf(0L) }
     var isPlaying by remember { mutableStateOf(false) }
     var shuffleEnabled by remember { mutableStateOf(false) }
     var repeatMode by remember { mutableStateOf(0) }
@@ -256,6 +267,8 @@ fun PlayerScreen() {
     var artworkDiagnosticsText by remember { mutableStateOf("") }
     var continueArtist by remember { mutableStateOf(ctx.getSharedPreferences("cm_settings", 0).getBoolean("continue_artist", false)) }
     var audiobookMode by remember { mutableStateOf(ctx.getSharedPreferences("cm_settings", 0).getBoolean("last_audiobook_mode", false)) }
+    val playerPositionMs = if (audiobookMode) audiobookPositionMs else musicPositionMs
+    val playerDurationMs = if (audiobookMode) audiobookDurationMs else musicDurationMs
     var favoriteArtists by remember { mutableStateOf(ctx.getSharedPreferences("cm_settings", 0).getStringSet("favorite_artists", emptySet()).orEmpty()) }
     var favoriteAlbums by remember { mutableStateOf(ctx.getSharedPreferences("cm_settings", 0).getStringSet("favorite_albums", emptySet()).orEmpty()) }
     var favoriteAudiobooks by remember { mutableStateOf(ctx.getSharedPreferences("cm_audiobooks", 0).getStringSet("favorite_books", emptySet()).orEmpty()) }
@@ -597,8 +610,13 @@ fun PlayerScreen() {
             isPlaying = false
             shuffleEnabled = false
             repeatMode = Player.REPEAT_MODE_OFF
-            playerPositionMs = 0L
-            playerDurationMs = 0L
+            if (audiobookMode) {
+                audiobookPositionMs = 0L
+                audiobookDurationMs = 0L
+            } else {
+                musicPositionMs = 0L
+                musicDurationMs = 0L
+            }
             if (audiobookMode) {
                 audiobookMiniTitle = "Noch kein Hörbuch"
                 audiobookNowBookKey = null
@@ -617,8 +635,13 @@ fun PlayerScreen() {
                 }
                 // Update immediately on item changes, seeks and timeline changes;
                 // the ticker below then keeps the visible slider moving smoothly.
-                playerPositionMs = active.currentPosition.coerceAtLeast(0L)
-                playerDurationMs = active.duration.takeIf { it > 0L } ?: 0L
+                if (audiobookMode) {
+                    audiobookPositionMs = active.currentPosition.coerceAtLeast(0L)
+                    audiobookDurationMs = active.duration.takeIf { it > 0L } ?: 0L
+                } else {
+                    musicPositionMs = active.currentPosition.coerceAtLeast(0L)
+                    musicDurationMs = active.duration.takeIf { it > 0L } ?: 0L
+                }
             }
             val listener = object : Player.Listener {
                 override fun onIsPlayingChanged(playing: Boolean) { isPlaying = playing }
@@ -650,8 +673,13 @@ fun PlayerScreen() {
         while (true) {
             val active = if (audiobookMode) audiobookController else controller
             if (active != null) {
-                playerPositionMs = active.currentPosition.coerceAtLeast(0L)
-                playerDurationMs = active.duration.takeIf { it > 0L } ?: 0L
+                if (audiobookMode) {
+                    audiobookPositionMs = active.currentPosition.coerceAtLeast(0L)
+                    audiobookDurationMs = active.duration.takeIf { it > 0L } ?: 0L
+                } else {
+                    musicPositionMs = active.currentPosition.coerceAtLeast(0L)
+                    musicDurationMs = active.duration.takeIf { it > 0L } ?: 0L
+                }
             }
             val sleepPrefsName = if (audiobookMode) "cm_audiobooks" else "cm_sleep"
             val sleepDeadline = ctx.getSharedPreferences(sleepPrefsName, 0).getLong("sleep_deadline", 0L)
@@ -1451,15 +1479,6 @@ fun PlayerScreen() {
                                                         volumeTitles = tracksForBook.map { audiobookVolumeKey(it).substringAfterLast("/") }.distinct(),
                                                         trackTitles = tracksForBook.map { it.title.ifBlank { it.name.substringAfterLast("/").substringBeforeLast(".") } }
                                                             .filter { it.isNotBlank() }.distinct().take(40),
-                                                        audioSamples = tracksForBook
-                                                            .groupBy { audiobookVolumeKey(it) }
-                                                            .values.mapNotNull { volumeTracks -> volumeTracks.firstOrNull { it.streamUrl.isNotBlank() } }
-                                                            .take(3)
-                                                            .map { track -> AudiobookArtworkManager.AudioSample(
-                                                                id = track.id,
-                                                                url = track.streamUrl,
-                                                                title = track.title.ifBlank { track.name.substringAfterLast("/").substringBeforeLast(".") }
-                                                            ) }
                                                     )
                                                 }
                                                 ArtworkScanService.startAudiobooks(ctx, books)
@@ -1881,7 +1900,7 @@ fun PlayerScreen() {
                                     favoriteAudiobooks.sortedBy { it.lowercase() }.forEach { book ->
                                         val title = book.substringAfterLast("/")
                                         Column(Modifier.width(112.dp).clickable { selectedAudiobookAlbum = book; selectedAudiobookVolume = null; homeTab = 2 }, horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally) {
-                                            ArtworkImage(audiobookArtworkManager.bookFile(title, ""), Modifier.size(104.dp), RoundedCornerShape(12.dp), "♫")
+                                            AudiobookFolderPlaceholder(Modifier.size(104.dp))
                                             Spacer(Modifier.height(5.dp))
                                             Text(title, color = Color.White, modifier = Modifier.fillMaxWidth().height(54.dp), maxLines = 3, minLines = 3, textAlign = androidx.compose.ui.text.style.TextAlign.Center, style = MaterialTheme.typography.bodySmall, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                                         }
@@ -1903,17 +1922,11 @@ fun PlayerScreen() {
                                         val bookKey = if (volumeOffline) volumeKey.substringBeforeLast("/", "") else saved.key.removePrefix("audiobook:")
                                         Column(Modifier.width(112.dp), horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally) {
                                             Box {
-                                                ArtworkImage(audiobookArtworkManager.bookFile(saved.title, ""), Modifier.size(104.dp).clickable {
+                                                AudiobookFolderPlaceholder(Modifier.size(104.dp).clickable {
                                                     selectedAudiobookAlbum = bookKey
                                                     selectedAudiobookVolume = if (volumeOffline) volumeKey else null
                                                     homeTab = 2
-                                                }, RoundedCornerShape(12.dp), "♫")
-                                                IconButton(onClick = {
-                                                    val savedTracks = saved.trackIds.mapNotNull { id -> audiobookTracks.firstOrNull { it.id == id } }
-                                                    toggleOfflineCollection(saved.key, saved.kind, saved.title, savedTracks)
-                                                }, modifier = Modifier.align(androidx.compose.ui.Alignment.BottomEnd)) {
-                                                    Icon(Icons.Default.OfflinePin, "Offline-Speicherung entfernen", tint = Color.White)
-                                                }
+                                                })
                                             }
                                             Spacer(Modifier.height(5.dp))
                                             Text(saved.title, color = Color.White, modifier = Modifier.fillMaxWidth().height(54.dp), maxLines = 3, minLines = 3, textAlign = androidx.compose.ui.text.style.TextAlign.Center, style = MaterialTheme.typography.bodySmall, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
@@ -2346,14 +2359,8 @@ fun PlayerScreen() {
                                                 itemsIndexed(books, key = { _, book -> book }) { _, book ->
                                                     val bookTracks = audiobookGroups[book].orEmpty()
                                                     val title = book.substringAfterLast("/")
-                                                    val bookOfflineKey = "audiobook:" + book
                                                     Column(Modifier.width(116.dp)) {
-                                                        Box {
-                                                            ArtworkImage(audiobookArtworkManager.bookFile(title, ""), Modifier.size(112.dp).clickable { selectedAudiobookAlbum = book; selectedAudiobookVolume = null }, RoundedCornerShape(12.dp), "♫")
-                                                            IconButton(onClick = { toggleOfflineCollection(bookOfflineKey, "audiobook", title, bookTracks) }, modifier = Modifier.align(androidx.compose.ui.Alignment.BottomEnd)) {
-                                                                Icon(Icons.Default.DownloadForOffline, "Serie offline speichern", tint = Color.White)
-                                                            }
-                                                        }
+                                                        AudiobookFolderPlaceholder(Modifier.size(112.dp).clickable { selectedAudiobookAlbum = book; selectedAudiobookVolume = null })
                                                         Text(title, color = Color.White, modifier = Modifier.fillMaxWidth().height(54.dp).padding(top = 6.dp), maxLines = 3, minLines = 3, style = MaterialTheme.typography.bodySmall, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                                                         Text("${bookTracks.map { audiobookVolumeKey(it) }.distinct().size} Bände", color = Color.LightGray, style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(top = 2.dp))
                                                     }
@@ -2373,7 +2380,7 @@ fun PlayerScreen() {
                                     )
                                     Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(bottom = 112.dp)) {
                                         Column(Modifier.fillMaxWidth(), horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally) {
-                                            ArtworkImage(audiobookArtworkManager.bookFile(bookTitleForSort, bookAuthorForSort), Modifier.size(164.dp), RoundedCornerShape(16.dp), "♫")
+                                            AudiobookFolderPlaceholder(Modifier.size(164.dp))
                                             Spacer(Modifier.height(12.dp))
                                             Text(bookTitleForSort, color = Color.White, style = MaterialTheme.typography.headlineSmall, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                                             Text("${volumes.size} Bände", color = Color.LightGray)
@@ -2401,7 +2408,7 @@ fun PlayerScreen() {
                                         item {
                                             Column(Modifier.fillMaxWidth(), horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally) {
                                                 Spacer(Modifier.height(10.dp))
-                                                ArtworkImage(audiobookArtworkManager.bookFile(volumeTitle, ""), Modifier.size(176.dp), RoundedCornerShape(12.dp), "♫")
+                                                ArtworkImage(audiobookArtworkManager.bookFile(volumeTitle, volumeTracks.firstOrNull()?.let { audiobookAuthor(it) }.orEmpty()), Modifier.size(176.dp), RoundedCornerShape(12.dp), "♫")
                                                 Spacer(Modifier.height(14.dp))
                                                 Text(volumeTitle, color = Color.White, style = MaterialTheme.typography.headlineSmall, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                                                 Spacer(Modifier.height(4.dp))
@@ -2451,7 +2458,8 @@ fun PlayerScreen() {
                                         Slider(
                                             value = if (playerDurationMs > 0L) playerPositionMs.coerceIn(0L, playerDurationMs).toFloat() else 0f,
                                             onValueChange = { value ->
-                                                playerPositionMs = value.toLong()
+                                                if (audiobookMode) audiobookPositionMs = value.toLong()
+                                                else musicPositionMs = value.toLong()
                                                 (if (audiobookMode) audiobookController else controller)?.seekTo(value.toLong())
                                             },
                                             valueRange = 0f..(playerDurationMs.coerceAtLeast(1L).toFloat()),
