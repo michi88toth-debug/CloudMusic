@@ -1404,7 +1404,7 @@ class AudiobookArtworkManager(context: Context) {
         (book.volumeTitles.map { "${book.title} $it" } + book.volumeTitles + listOf(book.title) + book.trackTitles)
             .flatMap { raw -> spellingVariants(cleanCandidateTitle(raw)) }
             .filter { it.isNotBlank() && it.any(Char::isLetter) && !isGenericTrackTitle(it) }
-            .distinctBy { normal(it) }.take(24)
+            .distinctBy { it.lowercase() }.take(24)
 
     private fun cleanCandidateTitle(raw: String): String = raw
         .replace(Regex("""(?i)\s*[\(\[\{（【]\s*(?:19|20)\d{2}\s*[\)\]\}）】]"""), "")
@@ -1757,8 +1757,8 @@ class AudiobookArtworkManager(context: Context) {
             .replace("ä", "ae").replace("ö", "oe").replace("ü", "ue").replace("ß", "ss")
         text = java.text.Normalizer.normalize(text, java.text.Normalizer.Form.NFD)
             .replace(Regex("\\p{M}+"), "")
-        text = text.replace(Regex("""drei(?:e)?fragezeichen"""), "drei")
-            .replace(Regex("""0+(?=\\d)"""), "")
+        text = text.replace("fragezeichen", "")
+            .replace(Regex("""0+(?=\d)"""), "")
         return text.replace(Regex("[^\\p{L}\\p{N}]"), "")
     }
 
@@ -1770,7 +1770,7 @@ class AudiobookArtworkManager(context: Context) {
             .replace("ß", "ss", true)
         variants += base.replace("ae", "ä", true).replace("oe", "ö", true).replace("ue", "ü", true)
             .replace("ss", "ß", true)
-        variants += base.replace(Regex("""(?i)die\\s+drei\\s+fragezeichen"""), "Die drei ???")
+        variants += base.replace(Regex("""(?i)die\s+drei\s+fragezeichen"""), "Die drei ???")
         variants += base.replace("???", "Fragezeichen")
         return variants.filter { it.isNotBlank() }
     }
