@@ -309,6 +309,22 @@ fun PlayerScreen() {
     var recentArtistToRemove by remember { mutableStateOf<String?>(null) }
     var recentBookToRemove by remember { mutableStateOf<String?>(null) }
 
+    MaterialTheme(
+        colorScheme = darkColorScheme(
+            primary = Color(0xFF1ED760), onPrimary = Color(0xFF07140B),
+            secondary = Color(0xFF1ED760), onSecondary = Color(0xFF07140B),
+            background = Color(0xFF101411), onBackground = Color.White,
+            surface = Color(0xFF1B241E), onSurface = Color.White,
+            surfaceVariant = Color(0xFF26362D), onSurfaceVariant = Color(0xFFD0D8D2),
+            primaryContainer = Color(0xFF245C3A), onPrimaryContainer = Color.White
+        ),
+        shapes = Shapes(
+            small = RoundedCornerShape(14.dp),
+            medium = RoundedCornerShape(20.dp),
+            large = RoundedCornerShape(24.dp),
+            extraLarge = RoundedCornerShape(28.dp)
+        )
+    ) {
     if (recentArtistToRemove != null) {
         val artist = recentArtistToRemove!!
         AlertDialog(
@@ -1060,7 +1076,7 @@ fun PlayerScreen() {
             }
         }
     )
-    MaterialTheme(colorScheme = darkColorScheme(primary = Color(0xFF1ED760), background = Color(0xFF101411))) {
+
 
     if (selectedAlbumForPlaylist != null) {
         val albumSelection = selectedAlbumForPlaylist!!
@@ -1954,19 +1970,23 @@ fun PlayerScreen() {
                     }
                     else -> {
                         Column(Modifier.weight(1f).fillMaxWidth().then(if (audiobookMode) Modifier else Modifier.verticalScroll(libraryVerticalScrollState)), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                            if ((!audiobookMode && busy) || (audiobookMode && audiobookBusy)) {
-                                val prefs = ctx.getSharedPreferences(if (audiobookMode) "cm_audiobook_scan" else "cm_scan", 0)
+                            if (busy) {
                                 Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF1B2922)), shape = RoundedCornerShape(18.dp)) {
-                                    Column(Modifier.fillMaxWidth().padding(14.dp)) {
-                                        Text("Datenbank wird aktualisiert …", color = Color.White)
-                                        ScanProgressIndicator(
-                                            preferencesName = if (audiobookMode) "cm_audiobook_scan" else "cm_scan",
-                                            color = Color.LightGray
-                                        )
+                                    Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                                        Text("Musikdatenbank wird aktualisiert …", color = Color.White)
+                                        ScanProgressIndicator(preferencesName = "cm_scan", color = Color.LightGray)
                                     }
                                 }
                             }
-                            if (artworkBusy && !audiobookMode) {
+                            if (audiobookBusy) {
+                                Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF1B2922)), shape = RoundedCornerShape(18.dp)) {
+                                    Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                                        Text("Hörbuchdatenbank wird aktualisiert …", color = Color.White)
+                                        ScanProgressIndicator(preferencesName = "cm_audiobook_scan", color = Color.LightGray)
+                                    }
+                                }
+                            }
+                            if (artworkBusy) {
                                 val (done, total) = artworkProgress
                                 val percent = if (total > 0) (done * 100 / total) else 0
                                 Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF1B2922)), shape = RoundedCornerShape(18.dp)) {
@@ -1980,7 +2000,7 @@ fun PlayerScreen() {
                                     }
                                 }
                             }
-                            if (audiobookArtworkBusy && audiobookMode) {
+                            if (audiobookArtworkBusy) {
                                 val (done, total) = audiobookArtworkProgress
                                 val percent = if (total > 0) (done * 100 / total) else 0
                                 Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF1B2922)), shape = RoundedCornerShape(18.dp)) {
