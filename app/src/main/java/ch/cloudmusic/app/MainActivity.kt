@@ -2272,14 +2272,7 @@ fun PlayerScreen() {
                                                     maxLines = 3, minLines = 3,
                                                     style = MaterialTheme.typography.bodySmall,
                                                     textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-                                                val childPath = if (selectedPath.isBlank()) folder else "$selectedPath/$folder"
-                                                val childFavorite = favoriteFolders.contains(childPath)
-                                                IconButton(onClick = {
-                                                    favoriteFolders = if (childFavorite) favoriteFolders - childPath else favoriteFolders + childPath
-                                                    ctx.getSharedPreferences("cm_settings", 0).edit().putStringSet("favorite_folders", favoriteFolders).apply()
-                                                }, modifier = Modifier.size(32.dp)) {
-                                                    Icon(if (childFavorite) Icons.Default.Star else Icons.Default.StarBorder, "Ordnerfavorit", tint = Color(0xFFFFD54F), modifier = Modifier.size(19.dp))
-                                                }
+
                                             }
                                         }
                                     }
