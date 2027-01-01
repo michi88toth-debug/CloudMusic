@@ -1342,8 +1342,7 @@ class AudiobookArtworkManager(context: Context) {
         .callTimeout(15, TimeUnit.SECONDS)
         .build()
 
-    data class AudioSample(val id: String, val url: String, val title: String = "")
-    data class Book(val title: String, val author: String, val volumeTitles: List<String> = emptyList(), val trackTitles: List<String> = emptyList(), val audioSamples: List<AudioSample> = emptyList(), val speechHints: List<String> = emptyList())
+    data class Book(val title: String, val author: String, val volumeTitles: List<String> = emptyList(), val trackTitles: List<String> = emptyList())
     data class Result(val added: Int, val skipped: Int)
     private data class CatalogHit(val title: String, val author: String, val series: String, val cover: String)
 
@@ -1356,57 +1355,38 @@ class AudiobookArtworkManager(context: Context) {
         onProgress: (done: Int, total: Int) -> Unit = { _, _ -> }
     ): Result = withContext(Dispatchers.IO) {
         val uniqueBooks = books.distinctBy { key(it.author + "|||" + it.title) }.filter { it.title.isNotBlank() }
-        val total = uniqueBooks.size
+        val total = uniqueBooks.sumOf { 1 + it.volumeTitles.distinctBy { volume -> normal(volume) }.take(20).size }
         var completed = 0
         var added = 0
         var skipped = 0
         withContext(Dispatchers.Main) { onProgress(0, total) }
-        val speechRecognizer = if (uniqueBooks.any { it.audioSamples.isNotEmpty() }) AudiobookSpeechRecognizer.open(appContext) else null
-        try {
         for (book in uniqueBooks) {
             try {
                 val target = bookFile(book.title, book.author)
-                val cached = target.exists() && target.length() > 0L
-                // Refresh existing covers as well: only a valid, equal-or-higher
-                // resolution replacement is allowed to overwrite the current file.
-                // Audiobooks are speech, not music. Do not send spoken recordings to
-                // AcoustID (a music fingerprint catalogue). Instead, transcribe a short
-                // local audio excerpt with the optional offline German Vosk model and use
-                // recognized phrases only as additional catalogue-search evidence.
-                var spokenText: String? = null
-                if (speechRecognizer != null) {
-                    for (sample in book.audioSamples) {
-                        val recognized = speechRecognizer.transcribe(sample.url)
-                        if (!recognized.isNullOrBlank() && recognized.length >= 12) {
-                            spokenText = recognized
-                            break
-                        }
-                    }
-                }
-                val enrichedBook = if (!spokenText.isNullOrBlank())
-                    book.copy(speechHints = (book.speechHints + spokenText).distinct())
-                else book
-                val image = searchStorytel(enrichedBook) ?: searchBookBeat(enrichedBook)
-                    ?: searchGoogleBooks(enrichedBook) ?: searchOpenLibrary(enrichedBook)
+                val image = searchStorytel(book) ?: searchBookBeat(book)
+                    ?: searchGoogleBooks(book) ?: searchOpenLibrary(book)
                 if (image != null && saveSmallWebp(image, target, forceRefresh)) added++ else skipped++
+                completed++
+                withContext(Dispatchers.Main) { onProgress(completed, total) }
 
-                // Resolve a publication date for each volume, not just the parent
-                // book. Keep compact date strings in a small persistent cache.
+                // Search each volume using the combination of parent audiobook and band name.
                 for (volume in book.volumeTitles.distinctBy { normal(it) }.take(20)) {
+                    val volumeBook = Book(book.title, book.author, listOf(volume), book.trackTitles)
+                    val volumeImage = searchStorytel(volumeBook) ?: searchBookBeat(volumeBook)
+                        ?: searchGoogleBooks(volumeBook) ?: searchOpenLibrary(volumeBook)
+                    val volumeTarget = bookFile(volume, book.author)
+                    if (volumeImage != null && saveSmallWebp(volumeImage, volumeTarget, forceRefresh)) added++ else skipped++
                     val dateKey = key(book.title + "|||" + book.author + "|||" + volume)
                     if (!releaseDates.containsKey(dateKey)) {
                         val date = searchPublicationDate(volume, book.author)
                         if (!date.isNullOrBlank()) releaseDates[dateKey] = date
                     }
+                    completed++
+                    withContext(Dispatchers.Main) { onProgress(completed, total) }
                 }
-            } finally {
-                completed++
-                // Update the audiobook cover-search progress after each book.
-                withContext(Dispatchers.Main) { onProgress(completed, total) }
+            } catch (_: Exception) {
+                skipped++
             }
-        }
-        } finally {
-            speechRecognizer?.close()
         }
         saveVolumeReleaseDates()
         // Publish 100% only once every book lookup and cover write has returned.
@@ -1421,7 +1401,7 @@ class AudiobookArtworkManager(context: Context) {
     // Folder names are often series names, while the actual book title is one
     // level below. Use volume-folder names and meaningful track names as evidence.
     private fun searchTitles(book: Book): List<String> =
-        (book.volumeTitles + listOf(book.title) + book.trackTitles + book.speechHints)
+        (book.volumeTitles.map { "${book.title} $it" } + book.volumeTitles + listOf(book.title) + book.trackTitles)
             .map { cleanCandidateTitle(it) }
             .filter { it.isNotBlank() && it.any(Char::isLetter) && !isGenericTrackTitle(it) }
             .distinctBy { normal(it) }.take(14)
