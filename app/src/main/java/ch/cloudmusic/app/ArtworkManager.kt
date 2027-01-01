@@ -1341,7 +1341,7 @@ class AudiobookArtworkManager(context: Context) {
         .callTimeout(15, TimeUnit.SECONDS)
         .build()
 
-    data class Book(val title: String, val author: String, val volumeTitles: List<String> = emptyList())
+    data class Book(val title: String, val author: String, val volumeTitles: List<String> = emptyList(), val trackTitles: List<String> = emptyList())
     data class Result(val added: Int, val skipped: Int)
     private data class CatalogHit(val title: String, val author: String, val series: String, val cover: String)
 
@@ -1393,10 +1393,10 @@ class AudiobookArtworkManager(context: Context) {
     // Google Books is a public catalogue search, not an Audible/BookBeat account scraper.
 
     private fun searchTitles(book: Book): List<String> =
-        (listOf(book.title) + book.volumeTitles)
+        (listOf(book.title) + book.volumeTitles + book.trackTitles)
             .map { it.replace(Regex("""(?i)\s*[\(\[\{（【]\s*(?:19|20)\d{2}\s*[\)\]\}）】]"""), "").trim() }
             .filter { it.isNotBlank() && it.any(Char::isLetter) }
-            .distinctBy { normal(it) }.take(3)
+            .distinctBy { normal(it) }.take(12)
 
     private fun searchStorytel(book: Book): String? {
         for (title in searchTitles(book)) {
