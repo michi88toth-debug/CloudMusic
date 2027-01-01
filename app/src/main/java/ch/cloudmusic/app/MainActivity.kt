@@ -2269,8 +2269,8 @@ fun PlayerScreen() {
                                                 IconButton(onClick = {
                                                     favoriteFolders = if (childFavorite) favoriteFolders - childPath else favoriteFolders + childPath
                                                     ctx.getSharedPreferences("cm_settings", 0).edit().putStringSet("favorite_folders", favoriteFolders).apply()
-                                                }, modifier = Modifier.size(32.dp)) {
-                                                    Icon(if (childFavorite) Icons.Default.Star else Icons.Default.StarBorder, "Ordnerfavorit", tint = Color(0xFFFFD54F), modifier = Modifier.size(19.dp))
+                                                }, modifier = Modifier.size(48.dp)) {
+                                                    Icon(if (childFavorite) Icons.Default.Star else Icons.Default.StarBorder, "Ordnerfavorit", tint = Color(0xFFFFD54F))
                                                 }
                                             }
                                         }
