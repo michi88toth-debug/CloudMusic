@@ -1544,6 +1544,14 @@ fun PlayerScreen() {
                     Column(Modifier.weight(1f).fillMaxWidth()) {
                         Row(Modifier.fillMaxWidth(), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                             Text(if (hasSubfolders) "Ordner" else "Album", color = Color.LightGray)
+                            Spacer(Modifier.weight(1f))
+                            val isFolderFavorite = favoriteFolders.contains(selectedPath)
+                            IconButton(onClick = {
+                                favoriteFolders = if (isFolderFavorite) favoriteFolders - selectedPath else favoriteFolders + selectedPath
+                                ctx.getSharedPreferences("cm_settings", 0).edit().putStringSet("favorite_folders", favoriteFolders).apply()
+                            }) {
+                                Icon(if (isFolderFavorite) Icons.Default.Star else Icons.Default.StarBorder, "Ordnerfavorit", tint = Color(0xFFFFD54F))
+                            }
                         }
                         if (hasSubfolders) {
                             // Ordner mit Unterordnern verwenden exakt die Künstlerseiten-Struktur.
@@ -1586,13 +1594,6 @@ fun PlayerScreen() {
                                 Text(folderName, color = Color.White, style = MaterialTheme.typography.headlineLarge, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                                 Text("${childFolders.size} Ordner · ${descendantTracks.size} Titel", color = Color.LightGray)
                                 Row(Modifier.fillMaxWidth(), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-                                    val isFolderFavorite = favoriteFolders.contains(selectedPath)
-                                    IconButton(onClick = {
-                                        favoriteFolders = if (isFolderFavorite) favoriteFolders - selectedPath else favoriteFolders + selectedPath
-                                        ctx.getSharedPreferences("cm_settings", 0).edit().putStringSet("favorite_folders", favoriteFolders).apply()
-                                    }) {
-                                        Icon(if (isFolderFavorite) Icons.Default.Star else Icons.Default.StarBorder, "Ordnerfavorit", tint = Color(0xFFFFD54F))
-                                    }
                                     Spacer(Modifier.weight(1f))
                                     OfflineDownloadButton(
                                         enabled = offlineBusyKey == null && descendantTracks.isNotEmpty(),
