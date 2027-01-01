@@ -2164,7 +2164,16 @@ fun PlayerScreen() {
                                     }
                                 } else if (selectedAudiobookVolume == null) {
                                     Text(selectedAudiobookAlbum!!.substringAfterLast("/"), color = Color.White, style = MaterialTheme.typography.titleMedium)
-                                    val volumes = audiobookTracks.filter { audiobookBookKey(it) == selectedAudiobookAlbum }.map { audiobookVolumeKey(it) }.distinct().sortedBy { it.lowercase() }
+                                    val bookTracksForSort = audiobookTracks.filter { audiobookBookKey(it) == selectedAudiobookAlbum }
+                                    val bookTitleForSort = selectedAudiobookAlbum!!.substringAfterLast("/")
+                                    val bookAuthorForSort = bookTracksForSort.firstOrNull()?.let { audiobookAuthor(it) }.orEmpty()
+                                    val volumes = bookTracksForSort.map { audiobookVolumeKey(it) }.distinct().sortedWith(
+                                        compareByDescending<String> {
+                                            audiobookArtworkManager.volumeReleaseDate(
+                                                bookTitleForSort, bookAuthorForSort, it.substringAfterLast("/")
+                                            ).orEmpty()
+                                        }.thenBy { it.lowercase() }
+                                    )
                                     LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                                         itemsIndexed(volumes, key = { _, volume -> volume }) { _, volume ->
                                             Surface(Modifier.fillMaxWidth().padding(vertical = 3.dp).clickable { selectedAudiobookVolume = volume }, color = Color(0xFF1B241E), shape = RoundedCornerShape(16.dp)) {
