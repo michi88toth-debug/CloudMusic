@@ -9,6 +9,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import android.widget.Toast
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -212,6 +213,14 @@ fun PlayerScreen() {
     var showLibraryArtists by remember { mutableStateOf(ctx.getSharedPreferences("cm_settings", 0).getBoolean("show_library_artists", true)) }
     var showArtistAlbums by remember { mutableStateOf(false) }
     var showSettings by remember { mutableStateOf(false) }
+    var showBackupMenu by remember { mutableStateOf(false) }
+    var backupMessage by remember { mutableStateOf<String?>(null) }
+    val backupExport = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { uri ->
+        if (uri != null) scope.launch { try { withContext(Dispatchers.IO) { AppBackup.export(ctx, uri) }; backupMessage = "Datensicherung gespeichert." } catch (e: Exception) { backupMessage = "Backup fehlgeschlagen: ${e.message}" } }
+    }
+    val backupImport = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) scope.launch { try { withContext(Dispatchers.IO) { AppBackup.restore(ctx, uri) }; backupMessage = "Backup wiederhergestellt. Bitte OneDrive erneut verbinden und Tothify neu starten." } catch (e: Exception) { backupMessage = "Wiederherstellung fehlgeschlagen: ${e.message}" } }
+    }
     var showArtworkDiagnostics by remember { mutableStateOf(false) }
     var artworkDiagnosticsText by remember { mutableStateOf("") }
     var continueArtist by remember { mutableStateOf(ctx.getSharedPreferences("cm_settings", 0).getBoolean("continue_artist", false)) }
@@ -943,6 +952,17 @@ fun PlayerScreen() {
         },
         confirmButton = { TextButton(onClick = { showSettings = false }) { Text("Fertig") } }
     )
+    if (showBackupMenu) AlertDialog(
+        onDismissRequest = { showBackupMenu = false },
+        title = { Text("Datensicherung") },
+        text = { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedButton(onClick = { showBackupMenu = false; backupExport.launch("Tothify-Backup.zip") }, modifier = Modifier.fillMaxWidth()) { Text("Backup auf Gerät speichern") }
+            OutlinedButton(onClick = { showBackupMenu = false; backupImport.launch(arrayOf("application/zip", "application/octet-stream")) }, modifier = Modifier.fillMaxWidth()) { Text("Backup importieren / wiederherstellen") }
+            Text("Offline gespeicherte Audiodateien und OneDrive-Anmeldedaten sind nicht enthalten.", style = MaterialTheme.typography.bodySmall, color = Color.Gray)
+        } },
+        confirmButton = { TextButton(onClick = { showBackupMenu = false }) { Text("Schliessen") } }
+    )
+    if (backupMessage != null) AlertDialog(onDismissRequest = { backupMessage = null }, title = { Text("Datensicherung") }, text = { Text(backupMessage!!) }, confirmButton = { TextButton(onClick = { backupMessage = null }) { Text("OK") } })
     if (showArtworkDiagnostics) AlertDialog(
         onDismissRequest = { showArtworkDiagnostics = false },
         title = { Text("Bilddiagnose") },
