@@ -385,7 +385,7 @@ class AudiobookPlaybackService : MediaLibraryService() {
     private fun saveAudiobookResume() {
         val current = player?.currentMediaItem ?: return
         val position = player?.currentPosition?.coerceAtLeast(0L) ?: return
-        if (position <= 0L || current.mediaId.isBlank()) return
+        if (current.mediaId.isBlank()) return
         val bookKey = current.mediaMetadata.albumTitle?.toString().orEmpty()
         val volumeKey = current.mediaMetadata.artist?.toString().orEmpty()
         if (bookKey.isBlank() || volumeKey.isBlank()) return
@@ -440,6 +440,19 @@ class AudiobookPlaybackService : MediaLibraryService() {
         urlRefreshHandler = OneDriveUrlRefreshHandler(this, p)
         persistentState = PersistentPlayerState(this, "cm_audiobook_player_state", p)
         handler.post(resumeSaveTask)
+        // Save immediately when a chapter starts or changes, including position zero.
+        // The UI reloads this small resume index while the audiobook player is active.
+        p.addListener(object : Player.Listener {
+            override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+                saveAudiobookResume()
+            }
+            override fun onIsPlayingChanged(isPlaying: Boolean) {
+                if (isPlaying) saveAudiobookResume()
+            }
+            override fun onPlaybackStateChanged(playbackState: Int) {
+                if (playbackState == Player.STATE_READY || playbackState == Player.STATE_ENDED) saveAudiobookResume()
+            }
+        })
         session = MediaLibrarySession.Builder(this, p, TothifyCarLibrary(this, audiobooks = true))
             .setId("tothify_audiobook_session").build()
     }
