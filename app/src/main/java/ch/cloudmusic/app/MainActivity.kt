@@ -152,6 +152,29 @@ private fun AudiobookFolderPlaceholder(modifier: Modifier = Modifier) {
     }
 }
 
+private fun isMusicArtistFolderPath(path: String): Boolean {
+    val parts = path.split('/').filter { it.isNotBlank() }
+    if (parts.isEmpty()) return false
+    val streetrock = parts.indexOfFirst { it.equals("Streetrock", true) }
+    if (streetrock >= 0) {
+        val depth = parts.size - streetrock - 1
+        return depth == 0 || (depth == 1 && parts.last().equals("RR", true)) || depth == 2
+    }
+    // Sound is the music-library root; the next level contains artist folders.
+    return (parts.size == 2 && parts.first().equals("Sound", true)) || parts.size == 1
+}
+
+private fun isMusicAlbumFolderPath(path: String): Boolean {
+    val parts = path.split('/').filter { it.isNotBlank() }
+    if (parts.isEmpty()) return false
+    val streetrock = parts.indexOfFirst { it.equals("Streetrock", true) }
+    if (streetrock >= 0) {
+        val depth = parts.size - streetrock - 1
+        return depth >= 3
+    }
+    return (parts.size >= 3 && parts.first().equals("Sound", true)) || parts.size >= 2
+}
+
 @Composable
 private fun AudiobookVolumePlaceholder(modifier: Modifier = Modifier) {
     Surface(modifier, color = Color(0xFF1B2922), shape = RoundedCornerShape(12.dp)) {
@@ -1834,12 +1857,23 @@ fun PlayerScreen() {
                                     }
                                 }
                                 Spacer(Modifier.height(8.dp))
+                                val artistFolderFavorites = favoriteFolders.filter { isMusicArtistFolderPath(it) }.sortedBy { it.substringAfterLast('/').lowercase() }
+                                val albumFolderFavorites = favoriteFolders.filter { isMusicAlbumFolderPath(it) }.sortedBy { it.substringAfterLast('/').lowercase() }
                                 Text("FAVORITEN KÜNSTLER", color = Color(0xFF1ED760), style = MaterialTheme.typography.titleSmall)
                                 Row(Modifier.fillMaxWidth().horizontalScroll(favoriteArtistsRowState), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                                     favoriteArtists.sortedBy { it.lowercase() }.forEach { artist ->
                                         Column(Modifier.width(82.dp).clickable { selectedArtist = artist; selectedArtistAlbum = null }, horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally) {
                                             ArtworkImage(artworkManager.artistFile(artist), Modifier.size(76.dp), RoundedCornerShape(12.dp), artist.take(1).uppercase())
                                             Spacer(Modifier.height(5.dp)); Text(artist, color = Color.White, modifier = Modifier.height(54.dp), maxLines = 3, style = MaterialTheme.typography.bodySmall, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                                        }
+                                    }
+                                    artistFolderFavorites.forEach { path ->
+                                        val folderName = path.substringAfterLast('/')
+                                        Column(Modifier.width(82.dp).clickable { selectedMusicFolder = path; selectedArtist = null; selectedArtistAlbum = null; homeTab = 2 }, horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally) {
+                                            val artistMatch = artworkManager.matchingArtist(folderName, musicIndex.artists)
+                                            if (artistMatch != null) ArtworkImage(artworkManager.artistFile(artistMatch), Modifier.size(76.dp), RoundedCornerShape(12.dp), folderName.take(1).uppercase())
+                                            else Surface(Modifier.size(76.dp), color = Color(0xFF1B2922), shape = RoundedCornerShape(12.dp)) { Box(contentAlignment = androidx.compose.ui.Alignment.Center) { Icon(Icons.Default.Folder, null, tint = Color(0xFF1ED760), modifier = Modifier.size(42.dp)) } }
+                                            Spacer(Modifier.height(5.dp)); Text(folderName, color = Color.White, modifier = Modifier.height(54.dp), maxLines = 3, style = MaterialTheme.typography.bodySmall, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                                         }
                                     }
                                 }
@@ -1853,6 +1887,17 @@ fun PlayerScreen() {
                                         Column(Modifier.width(82.dp).clickable { selectedArtist = artistName; selectedArtistAlbum = albumName; homeTab = 2 }, horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally) {
                                             ArtworkImage(artworkManager.albumFile(artistName, albumName), Modifier.size(76.dp), RoundedCornerShape(12.dp), "♪")
                                             Spacer(Modifier.height(5.dp)); Text(albumName, color = Color.White, modifier = Modifier.height(54.dp), maxLines = 3, style = MaterialTheme.typography.bodySmall, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                                        }
+                                    }
+                                    albumFolderFavorites.forEach { path ->
+                                        val folderName = path.substringAfterLast('/')
+                                        val parentName = path.substringBeforeLast('/').substringAfterLast('/')
+                                        val parentArtist = artworkManager.matchingArtist(parentName, musicIndex.artists)
+                                        val albumMatch = artworkManager.matchingAlbum(folderName, musicIndex.albumEntries, parentArtist)
+                                        Column(Modifier.width(82.dp).clickable { selectedMusicFolder = path; selectedArtist = null; selectedArtistAlbum = null; homeTab = 2 }, horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally) {
+                                            if (albumMatch != null) ArtworkImage(artworkManager.albumFile(albumMatch.first, albumMatch.second), Modifier.size(76.dp), RoundedCornerShape(12.dp), "♪")
+                                            else Surface(Modifier.size(76.dp), color = Color(0xFF1B2922), shape = RoundedCornerShape(12.dp)) { Box(contentAlignment = androidx.compose.ui.Alignment.Center) { Icon(Icons.Default.Folder, null, tint = Color(0xFF1ED760), modifier = Modifier.size(42.dp)) } }
+                                            Spacer(Modifier.height(5.dp)); Text(folderName, color = Color.White, modifier = Modifier.height(54.dp), maxLines = 3, style = MaterialTheme.typography.bodySmall, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                                         }
                                     }
                                 }
@@ -2214,11 +2259,19 @@ fun PlayerScreen() {
                                                         }
                                                     }
                                                 }
-                                                Spacer(Modifier.height(8.dp))
+                                                Spacer(Modifier.height(3.dp))
                                                 Text(folder, color = Color.White, modifier = Modifier.height(54.dp),
                                                     maxLines = 3, minLines = 3,
                                                     style = MaterialTheme.typography.bodySmall,
                                                     textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                                                val childPath = if (selectedPath.isBlank()) folder else "$selectedPath/$folder"
+                                                val childFavorite = favoriteFolders.contains(childPath)
+                                                IconButton(onClick = {
+                                                    favoriteFolders = if (childFavorite) favoriteFolders - childPath else favoriteFolders + childPath
+                                                    ctx.getSharedPreferences("cm_settings", 0).edit().putStringSet("favorite_folders", favoriteFolders).apply()
+                                                }, modifier = Modifier.size(32.dp)) {
+                                                    Icon(if (childFavorite) Icons.Default.Star else Icons.Default.StarBorder, "Ordnerfavorit", tint = Color(0xFFFFD54F), modifier = Modifier.size(19.dp))
+                                                }
                                             }
                                         }
                                     }
