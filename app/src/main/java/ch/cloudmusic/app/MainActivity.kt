@@ -102,6 +102,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        AppBackup.schedule(this)
         window.navigationBarColor = android.graphics.Color.rgb(16, 20, 17)
         @Suppress("DEPRECATION")
         window.decorView.systemUiVisibility = window.decorView.systemUiVisibility and android.view.View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR.inv()
@@ -219,7 +220,21 @@ fun PlayerScreen() {
         if (uri != null) scope.launch { try { withContext(Dispatchers.IO) { AppBackup.export(ctx, uri) }; backupMessage = "Datensicherung gespeichert." } catch (e: Exception) { backupMessage = "Backup fehlgeschlagen: ${e.message}" } }
     }
     val backupImport = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) scope.launch { try { withContext(Dispatchers.IO) { AppBackup.restore(ctx, uri) }; backupMessage = "Backup wiederhergestellt. Bitte OneDrive erneut verbinden und Tothify neu starten." } catch (e: Exception) { backupMessage = "Wiederherstellung fehlgeschlagen: ${e.message}" } }
+        if (uri != null) scope.launch { try { withContext(Dispatchers.IO) { AppBackup.restore(ctx, uri) }; backupMessage = "Wiederherstellung abgeschlossen. Bitte Tothify neu starten; danach wirst du zur OneDrive-Anmeldung aufgefordert." } catch (e: Exception) { backupMessage = "Wiederherstellung fehlgeschlagen: ${e.message}" } }
+    }
+    val driveBackupCreate = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { uri ->
+        if (uri != null) {
+            try { ctx.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION) } catch (_: Exception) { }
+            AppBackup.saveDriveUri(ctx, uri)
+            scope.launch { try { withContext(Dispatchers.IO) { AppBackup.export(ctx, uri) }; backupMessage = "Google-Drive-Backup eingerichtet und gespeichert." } catch (e: Exception) { backupMessage = "Drive-Backup fehlgeschlagen: ${e.message}" } }
+        }
+    }
+    val driveBackupOpen = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            try { ctx.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) } catch (_: Exception) { }
+            AppBackup.saveDriveUri(ctx, uri)
+            scope.launch { try { withContext(Dispatchers.IO) { AppBackup.restore(ctx, uri) }; backupMessage = "Wiederherstellung abgeschlossen. Bitte Tothify neu starten; danach wirst du zur OneDrive-Anmeldung aufgefordert." } catch (e: Exception) { backupMessage = "Drive-Wiederherstellung fehlgeschlagen: ${e.message}" } }
+        }
     }
     var showArtworkDiagnostics by remember { mutableStateOf(false) }
     var artworkDiagnosticsText by remember { mutableStateOf("") }
@@ -944,6 +959,7 @@ fun PlayerScreen() {
                         ctx.getSharedPreferences("cm_settings", 0).edit().putBoolean("continue_artist", it).apply()
                     })
                 }
+                OutlinedButton(onClick = { showBackupMenu = true }, modifier = Modifier.fillMaxWidth()) { Text("Datensicherung") }
                 OutlinedButton(onClick = {
                     artworkDiagnosticsText = ArtworkDiagnostics.snapshot()
                     showArtworkDiagnostics = true
@@ -958,7 +974,19 @@ fun PlayerScreen() {
         text = { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedButton(onClick = { showBackupMenu = false; backupExport.launch("Tothify-Backup.zip") }, modifier = Modifier.fillMaxWidth()) { Text("Backup auf Gerät speichern") }
             OutlinedButton(onClick = { showBackupMenu = false; backupImport.launch(arrayOf("application/zip", "application/octet-stream")) }, modifier = Modifier.fillMaxWidth()) { Text("Backup importieren / wiederherstellen") }
-            Text("Offline gespeicherte Audiodateien und OneDrive-Anmeldedaten sind nicht enthalten.", style = MaterialTheme.typography.bodySmall, color = Color.Gray)
+            OutlinedButton(onClick = { showBackupMenu = false; driveBackupCreate.launch("Tothify-Backup.zip") }, modifier = Modifier.fillMaxWidth()) { Text("Google-Drive-Backup ändern/einrichten") }
+            OutlinedButton(onClick = {
+                showBackupMenu = false
+                val saved = AppBackup.driveUri(ctx)
+                if (saved != null) scope.launch { try { withContext(Dispatchers.IO) { AppBackup.restore(ctx, saved) }; backupMessage = "Wiederherstellung abgeschlossen. Bitte Tothify neu starten; danach wirst du zur OneDrive-Anmeldung aufgefordert." } catch (e: Exception) { backupMessage = "Drive-Wiederherstellung fehlgeschlagen: ${e.message}" } }
+                else driveBackupOpen.launch(arrayOf("application/zip", "application/octet-stream"))
+            }, modifier = Modifier.fillMaxWidth()) { Text("Google-Drive-Backup wiederherstellen") }
+            OutlinedButton(onClick = {
+                AppBackup.saveDriveUri(ctx, null)
+                showBackupMenu = false
+                backupMessage = "Google-Drive-Backup deaktiviert. Das lokale Sonntags-Backup bleibt aktiv."
+            }, modifier = Modifier.fillMaxWidth()) { Text("Google-Drive-Backup deaktivieren") }
+            Text("Automatisches Backup: sonntags ab 08:00 Uhr (Android kann den Zeitpunkt verzögern). Offline gespeicherte Audiodateien und OneDrive-Anmeldedaten werden nicht gesichert.", style = MaterialTheme.typography.bodySmall, color = Color.Gray)
         } },
         confirmButton = { TextButton(onClick = { showBackupMenu = false }) { Text("Schliessen") } }
     )
