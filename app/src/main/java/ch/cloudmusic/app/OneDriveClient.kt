@@ -235,6 +235,12 @@ class OneDriveClient(private val context: Context) {
                 next = page.optString("@odata.nextLink").takeIf { it.isNotBlank() && it != "null" }
             }
         }
+        // An actually empty OneDrive folder is a valid scan result and must clear
+        // the local library. But if audio files were found and none yielded a
+        // usable download URL, treat that as a failed/incomplete scan instead.
+        if (totalAudioFiles > 0 && tracks.isEmpty()) {
+            throw IllegalStateException("Audiodateien wurden gefunden, aber OneDrive lieferte keine Wiedergabeadressen. Die bisherige Bibliothek bleibt erhalten.")
+        }
         tracks.sortedBy { it.name.lowercase() }
     }
 
