@@ -90,7 +90,15 @@ class ArtworkScanService : Service() {
                                 val trackTitlesJson = item.optJSONArray("trackTitles") ?: JSONArray()
                                 val trackTitles = ArrayList<String>(trackTitlesJson.length())
                                 for (j in 0 until trackTitlesJson.length()) trackTitles.add(trackTitlesJson.optString(j))
-                                books.add(AudiobookArtworkManager.Book(item.optString("title"), item.optString("author"), volumeTitles, trackTitles))
+                                val sampleJson = item.optJSONArray("audioSamples") ?: JSONArray()
+                                val audioSamples = ArrayList<AudiobookArtworkManager.AudioSample>(sampleJson.length())
+                                for (j in 0 until sampleJson.length()) {
+                                    val sample = sampleJson.optJSONObject(j) ?: continue
+                                    audioSamples.add(AudiobookArtworkManager.AudioSample(
+                                        sample.optString("id"), sample.optString("url"), sample.optString("title")
+                                    ))
+                                }
+                                books.add(AudiobookArtworkManager.Book(item.optString("title"), item.optString("author"), volumeTitles, trackTitles, audioSamples))
                             }
                         }
                     }
@@ -188,8 +196,12 @@ class ArtworkScanService : Service() {
                     book.volumeTitles.forEach { volumes.put(it) }
                     val trackTitles = JSONArray()
                     book.trackTitles.forEach { trackTitles.put(it) }
+                    val audioSamples = JSONArray()
+                    book.audioSamples.take(3).forEach { sample ->
+                        audioSamples.put(JSONObject().put("id", sample.id).put("url", sample.url).put("title", sample.title))
+                    }
                     writer.append(JSONObject().put("title", book.title).put("author", book.author)
-                        .put("volumes", volumes).put("trackTitles", trackTitles).toString())
+                        .put("volumes", volumes).put("trackTitles", trackTitles).put("audioSamples", audioSamples).toString())
                     writer.newLine()
                 }
             }
