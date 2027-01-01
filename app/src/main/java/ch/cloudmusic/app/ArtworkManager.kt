@@ -1292,6 +1292,34 @@ fun PlaylistArtwork(
 /** Separate, compact artwork cache and public catalogue lookup for audiobooks. */
 class AudiobookArtworkManager(context: Context) {
     private val root = File(context.filesDir, "audiobook_artwork").apply { mkdirs() }
+    private val releaseDateFile = File(context.filesDir, "audiobook_volume_release_dates.json")
+    private val releaseDates = mutableMapOf<String, String>().apply {
+        try {
+            val saved = JSONObject(releaseDateFile.readText())
+            val keys = saved.keys()
+            while (keys.hasNext()) {
+                val key = keys.next()
+                val value = saved.optString(key)
+                if (value.matches(Regex("\\d{4}(-\\d{2}(-\\d{2})?)?"))) put(key, value)
+            }
+        } catch (_: Exception) { }
+    }
+    fun volumeReleaseDate(bookTitle: String, author: String, volumeTitle: String): String? =
+        releaseDates[key(bookTitle + "|||" + author + "|||" + volumeTitle)]
+
+    private fun saveVolumeReleaseDates() {
+        try {
+            val json = JSONObject()
+            releaseDates.forEach { (k, v) -> json.put(k, v) }
+            val temp = File(releaseDateFile.parentFile, releaseDateFile.name + ".tmp")
+            temp.writeText(json.toString())
+            if (temp.length() > 0L) {
+                if (releaseDateFile.exists()) releaseDateFile.delete()
+                temp.renameTo(releaseDateFile)
+            }
+        } catch (_: Exception) { }
+    }
+
     private val http = OkHttpClient.Builder()
         .connectTimeout(8, TimeUnit.SECONDS)
         .readTimeout(12, TimeUnit.SECONDS)
@@ -1320,13 +1348,20 @@ class AudiobookArtworkManager(context: Context) {
             try {
                 val target = bookFile(book.title, book.author)
                 val cached = target.exists() && target.length() > 0L
-                if (cached) skipped++
-                else {
-                    // Storytel and BookBeat are searched first. The old image is
-                    // kept unless a credible replacement was downloaded successfully.
-                    val image = searchStorytel(book) ?: searchBookBeat(book)
-                        ?: searchGoogleBooks(book) ?: searchOpenLibrary(book)
-                    if (image != null && saveSmallWebp(image, target)) added++ else skipped++
+                // Refresh existing covers as well: only a valid, equal-or-higher
+                // resolution replacement is allowed to overwrite the current file.
+                val image = searchStorytel(book) ?: searchBookBeat(book)
+                    ?: searchGoogleBooks(book) ?: searchOpenLibrary(book)
+                if (image != null && saveSmallWebp(image, target, forceRefresh)) added++ else skipped++
+
+                // Resolve a publication date for each volume, not just the parent
+                // book. Keep compact date strings in a small persistent cache.
+                for (volume in book.volumeTitles.distinctBy { normal(it) }.take(40)) {
+                    val dateKey = key(book.title + "|||" + book.author + "|||" + volume)
+                    if (!releaseDates.containsKey(dateKey)) {
+                        val date = searchPublicationDate(volume, book.author)
+                        if (!date.isNullOrBlank()) releaseDates[dateKey] = date
+                    }
                 }
             } finally {
                 completed++
@@ -1334,6 +1369,7 @@ class AudiobookArtworkManager(context: Context) {
                 withContext(Dispatchers.Main) { onProgress(completed, total) }
             }
         }
+        saveVolumeReleaseDates()
         // Publish 100% only once every book lookup and cover write has returned.
         if (total > 0) withContext(Dispatchers.Main) { onProgress(completed, total) }
         Result(added, skipped)
@@ -1501,6 +1537,34 @@ class AudiobookArtworkManager(context: Context) {
         }
     } catch (_: Exception) { null }
 
+    private fun searchPublicationDate(volumeTitle: String, author: String): String? {
+        val queries = listOf(
+            "intitle:$volumeTitle" + if (author.isNotBlank()) " inauthor:$author" else "",
+            volumeTitle
+        ).distinct()
+        for (query in queries) {
+            val json = getJson("https://www.googleapis.com/books/v1/volumes?q=" + enc(query) + "&maxResults=20") ?: continue
+            val items = json.optJSONArray("items") ?: continue
+            var bestDate: String? = null
+            var bestScore = 0.0
+            for (i in 0 until items.length()) {
+                val info = items.optJSONObject(i)?.optJSONObject("volumeInfo") ?: continue
+                val titleScore = matchScore(info.optString("title"), volumeTitle)
+                if (titleScore < 0.76) continue
+                val authors = info.optJSONArray("authors")
+                val authorScore = if (author.isBlank()) 0.0 else
+                    (0 until (authors?.length() ?: 0)).maxOfOrNull { matchScore(authors!!.optString(it), author) } ?: 0.0
+                if (author.isNotBlank() && authorScore < 0.72) continue
+                val raw = info.optString("publishedDate")
+                val date = Regex("\\d{4}(?:-\\d{2}(?:-\\d{2})?)?").find(raw)?.value ?: continue
+                val score = titleScore + if (author.isBlank()) 0.0 else authorScore * 0.25
+                if (score > bestScore) { bestScore = score; bestDate = date }
+            }
+            if (bestDate != null) return bestDate
+        }
+        return null
+    }
+
     private fun searchGoogleBooks(book: Book): String? {
         val queries = listOf(
             "intitle:${book.title}" + if (book.author.isNotBlank()) " inauthor:${book.author}" else "",
@@ -1563,7 +1627,7 @@ class AudiobookArtworkManager(context: Context) {
         }
     } catch (_: Exception) { null }
 
-    private fun saveSmallWebp(url: String, target: File): Boolean {
+    private fun saveSmallWebp(url: String, target: File, forceReplace: Boolean = false): Boolean {
         var decoded: Bitmap? = null
         var scaled: Bitmap? = null
         val temp = File(target.parentFile, target.name + ".tmp")
@@ -1586,7 +1650,7 @@ class AudiobookArtworkManager(context: Context) {
                 decoded = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options) ?: return false
                 val source = decoded!!
                 // Never replace an existing cover with a lower-resolution download.
-                if (target.isFile && target.length() > 0L) {
+                if (!forceReplace && target.isFile && target.length() > 0L) {
                     val existingBounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
                     BitmapFactory.decodeFile(target.absolutePath, existingBounds)
                     val existingMax = maxOf(existingBounds.outWidth, existingBounds.outHeight)
