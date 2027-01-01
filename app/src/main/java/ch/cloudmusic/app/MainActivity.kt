@@ -2156,17 +2156,19 @@ fun PlayerScreen() {
                                             }.padding(vertical = 4.dp), horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally) {
                                                 val pathParts = remember(selectedPath) { selectedPath.split('/').filter { it.isNotBlank() } }
                                                 val streetrockIndex = remember(pathParts) { pathParts.indexOfFirst { it.equals("Streetrock", ignoreCase = true) } }
-                                                val isStreetrockRoot = streetrockIndex == pathParts.lastIndex
-                                                val isStreetrockArtistFolder = streetrockIndex >= 0 && streetrockIndex < pathParts.lastIndex
-                                                val folderImage by produceState<java.io.File?>(null, folder, musicIndex.artists, musicIndex.albumEntries, isStreetrockRoot, isStreetrockArtistFolder) {
+                                                val streetrockDepth = if (streetrockIndex >= 0) pathParts.size - streetrockIndex - 1 else -1
+                                                val isStreetrockArtistContainer = streetrockIndex >= 0 &&
+                                                    (streetrockDepth == 0 || (streetrockDepth == 1 && pathParts.last().equals("RR", ignoreCase = true)))
+                                                val isStreetrockAlbumContainer = streetrockIndex >= 0 && !isStreetrockArtistContainer
+                                                val folderImage by produceState<java.io.File?>(null, folder, musicIndex.artists, musicIndex.albumEntries, isStreetrockArtistContainer, isStreetrockAlbumContainer) {
                                                     value = withContext(Dispatchers.Default) {
                                                         val artist = artworkManager.matchingArtist(folder, musicIndex.artists)
                                                         val parentArtistName = selectedPath.substringAfterLast('/')
                                                         val parentArtist = artworkManager.matchingArtist(parentArtistName, musicIndex.artists)
                                                         val album = artworkManager.matchingAlbum(folder, musicIndex.albumEntries, parentArtist)
                                                         when {
-                                                            isStreetrockRoot -> artist?.let { artworkManager.artistFile(it) }
-                                                            isStreetrockArtistFolder -> album?.let { artworkManager.albumFile(it.first, it.second) }
+                                                            isStreetrockArtistContainer -> artist?.let { artworkManager.artistFile(it) }
+                                                            isStreetrockAlbumContainer -> album?.let { artworkManager.albumFile(it.first, it.second) }
                                                             else -> artist?.let { artworkManager.artistFile(it) }
                                                                 ?: album?.let { artworkManager.albumFile(it.first, it.second) }
                                                         }
