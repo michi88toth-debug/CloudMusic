@@ -2314,12 +2314,7 @@ fun PlayerScreen() {
                                                             }
                                                         }
                                                         Text(title, color = Color.White, modifier = Modifier.fillMaxWidth().height(54.dp).padding(top = 6.dp), maxLines = 3, minLines = 3, style = MaterialTheme.typography.bodySmall, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
-                                                        Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-                                                            IconButton(onClick = { favoriteAudiobooks = if (favoriteAudiobooks.contains(book)) favoriteAudiobooks - book else favoriteAudiobooks + book; ctx.getSharedPreferences("cm_audiobooks", 0).edit().putStringSet("favorite_books", favoriteAudiobooks).apply() }) {
-                                                                Icon(if (favoriteAudiobooks.contains(book)) Icons.Default.Star else Icons.Default.StarBorder, "Serienfavorit", tint = Color(0xFFFFD54F))
-                                                            }
-                                                            Text("${bookTracks.map { audiobookVolumeKey(it) }.distinct().size} Bände", color = Color.LightGray, style = MaterialTheme.typography.labelSmall)
-                                                        }
+                                                        Text("${bookTracks.map { audiobookVolumeKey(it) }.distinct().size} Bände", color = Color.LightGray, style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(top = 2.dp))
                                                     }
                                                 }
                                             }
