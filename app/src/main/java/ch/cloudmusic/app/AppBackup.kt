@@ -35,7 +35,7 @@ object AppBackup {
             roots.forEach { (prefix, root) ->
                 if (root.exists()) root.walkTopDown().filter { it.isFile }.forEach { file ->
                     val relative = file.relativeTo(root).invariantSeparatorsPath
-                    if (prefix == "files" && relative.split("/").any { it in excluded }) return@forEach
+                    if (prefix == "files" && (relative.split("/").any { it in excluded } || relative == "Tothify-Backup.zip")) return@forEach
                     if (prefix == "shared_prefs" && file.name.contains("onedrive", true)) return@forEach
                     zip.putNextEntry(ZipEntry("$prefix/$relative"))
                     file.inputStream().use { it.copyTo(zip) }
