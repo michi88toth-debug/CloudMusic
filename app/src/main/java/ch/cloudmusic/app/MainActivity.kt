@@ -1495,13 +1495,17 @@ fun PlayerScreen() {
                         DropdownMenu(
                             expanded = menuExpanded,
                             onDismissRequest = { menuExpanded = false },
-                            modifier = Modifier.background(Color(0xFF1B241E), RoundedCornerShape(18.dp))
+                            modifier = Modifier.background(Color(0xFF1B241E), RoundedCornerShape(24.dp)),
+                            shape = RoundedCornerShape(24.dp),
+                            containerColor = Color(0xFF1B241E),
+                            tonalElevation = 8.dp,
+                            shadowElevation = 12.dp
                         ) {
-                            DropdownMenuItem(text = { Text("Musikordner festlegen") }, onClick = { menuExpanded = false; openOneDriveFolderPicker(false) })
-                            DropdownMenuItem(text = { Text("Hörbuchordner festlegen") }, onClick = { menuExpanded = false; openOneDriveFolderPicker(true) })
-                            DropdownMenuItem(text = { Text("Datenbank aktualisieren") }, onClick = { menuExpanded = false; rescanSavedLibrary(audiobookMode) })
+                            DropdownMenuItem(leadingIcon = { Icon(Icons.Default.Folder, null, tint = Color(0xFF1ED760)) }, text = { Text("Musikordner festlegen", color = Color.White) }, onClick = { menuExpanded = false; openOneDriveFolderPicker(false) })
+                            DropdownMenuItem(leadingIcon = { Icon(Icons.Default.Headphones, null, tint = Color(0xFF1ED760)) }, text = { Text("Hörbuchordner festlegen", color = Color.White) }, onClick = { menuExpanded = false; openOneDriveFolderPicker(true) })
+                            DropdownMenuItem(leadingIcon = { Icon(Icons.Default.History, null, tint = Color(0xFF1ED760)) }, text = { Text("Datenbank aktualisieren", color = Color.White) }, onClick = { menuExpanded = false; rescanSavedLibrary(audiobookMode) })
                             if (!audiobookMode) {
-                                DropdownMenuItem(text = { Text(if (artworkBusy) "Bilder werden neu gesucht …" else "Bilder und Cover neu suchen") }, enabled = !artworkBusy && cloudTracks.isNotEmpty(), onClick = {
+                                DropdownMenuItem(leadingIcon = { Icon(Icons.Default.Album, null, tint = Color(0xFF1ED760)) }, text = { Text(if (artworkBusy) "Bilder werden neu gesucht …" else "Bilder und Cover neu suchen", color = Color.White) }, enabled = !artworkBusy && cloudTracks.isNotEmpty(), onClick = {
                                     menuExpanded = false
                                     if (!artworkBusy) {
                                         try {
@@ -1514,7 +1518,7 @@ fun PlayerScreen() {
                                     }
                                 })
                             }
-                            DropdownMenuItem(text = { Text("Einstellungen", color = Color.White) }, onClick = { menuExpanded = false; showSettings = true })
+                            DropdownMenuItem(leadingIcon = { Icon(Icons.Default.Settings, null, tint = Color(0xFF1ED760)) }, text = { Text("Einstellungen", color = Color.White) }, onClick = { menuExpanded = false; showSettings = true })
                         }
                     }
                 }
