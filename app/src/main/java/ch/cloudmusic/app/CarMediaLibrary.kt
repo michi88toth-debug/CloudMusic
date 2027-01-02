@@ -149,8 +149,31 @@ internal class TothifyCarLibrary(
         if (parentId == ROOT) return listOf(
             folder("artists", "Künstler"),
             folder("folders", "Ordner"),
-            folder("playlists", "Playlists")
+            folder("playlists", "Playlists"),
+            folder("favorites", "Favoriten")
         )
+        if (parentId == "favorites") return listOf(
+            folder("favorite_artists", "Künstler"),
+            folder("favorite_albums", "Alben")
+        )
+        if (parentId == "favorite_artists") {
+            val favorites = context.getSharedPreferences("cm_settings", Context.MODE_PRIVATE)
+                .getStringSet("favorite_artists", emptySet()).orEmpty()
+            return all.map { it.artist }.filter { it.isNotBlank() && favorites.any { favorite -> favorite.equals(it, true) } }
+                .distinct().sortedBy { it.lowercase() }
+                .map { folder("artist:" + key(it), it, ArtworkManager(context).artistFile(it)) }
+        }
+        if (parentId == "favorite_albums") {
+            val favorites = context.getSharedPreferences("cm_settings", Context.MODE_PRIVATE)
+                .getStringSet("favorite_albums", emptySet()).orEmpty()
+            return favorites.mapNotNull { entry ->
+                val parts = entry.split("|||", limit = 2)
+                if (parts.size != 2) null else parts[0] to parts[1]
+            }.filter { (artist, album) -> all.any { it.artist.equals(artist, true) && it.album.equals(album, true) } }
+                .sortedBy { it.second.lowercase() }
+                .map { (artist, album) -> folder("favorite_album:" + key(artist) + ":" + key(album), album,
+                    ArtworkManager(context).albumFile(artist, album)) }
+        }
         if (parentId == "artists") return all.map { it.artist }.filter { it.isNotBlank() }.distinct().sortedBy { it.lowercase() }
             .map { folder("artist:" + key(it), it, ArtworkManager(context).artistFile(it)) }
         if (parentId == "folders") return directoryChildren("", all)
@@ -170,11 +193,13 @@ internal class TothifyCarLibrary(
             return all.filter { it.artist == artist }.map { it.album }.filter { it.isNotBlank() }.distinct().sortedBy { it.lowercase() }
                 .map { folder("album:" + key(artist) + ":" + key(it), it, ArtworkManager(context).albumFile(artist, it)) }
         }
-        if (parentId.startsWith("album:")) {
-            val parts = parentId.removePrefix("album:").split(":", limit = 2)
+        if (parentId.startsWith("album:") || parentId.startsWith("favorite_album:")) {
+            val prefix = if (parentId.startsWith("favorite_album:")) "favorite_album:" else "album:"
+            val parts = parentId.removePrefix(prefix).split(":", limit = 2)
             if (parts.size != 2) return emptyList()
             val artist = Uri.decode(parts[0]); val album = Uri.decode(parts[1])
-            return all.filter { it.artist == artist && it.album == album }.sortedBy { it.name.lowercase() }.map(::playable)
+            return all.filter { it.artist.equals(artist, true) && it.album.equals(album, true) }
+                .sortedBy { it.name.lowercase() }.map(::playable)
         }
         if (parentId.startsWith("playlist:")) {
             val name = Uri.decode(parentId.removePrefix("playlist:"))
@@ -214,8 +239,10 @@ internal class TothifyCarLibrary(
         if (mediaId == ROOT) return root()
         val all = tracks
         if (mediaId == "artists" || mediaId == "folders" || mediaId == "playlists" ||
+            mediaId == "favorites" || mediaId == "favorite_artists" || mediaId == "favorite_albums" ||
             mediaId == "books" || mediaId == "resume") {
             val label = mapOf("artists" to "Künstler", "folders" to "Ordner", "playlists" to "Playlists",
+                "favorites" to "Favoriten", "favorite_artists" to "Künstler", "favorite_albums" to "Alben",
                 "books" to "Hörbücher", "resume" to "Fortsetzen")[mediaId] ?: mediaId
             return folder(mediaId, label)
         }
@@ -230,11 +257,13 @@ internal class TothifyCarLibrary(
             val name = Uri.decode(mediaId.removePrefix("artist:"))
             return if (all.any { it.artist == name }) folder(mediaId, name, ArtworkManager(context).artistFile(name)) else null
         }
-        if (mediaId.startsWith("album:")) {
-            val parts = mediaId.removePrefix("album:").split(":", limit = 2)
+        if (mediaId.startsWith("album:") || mediaId.startsWith("favorite_album:")) {
+            val prefix = if (mediaId.startsWith("favorite_album:")) "favorite_album:" else "album:"
+            val parts = mediaId.removePrefix(prefix).split(":", limit = 2)
             if (parts.size != 2) return null
             val artist = Uri.decode(parts[0]); val album = Uri.decode(parts[1])
-            return if (all.any { it.artist == artist && it.album == album }) folder(mediaId, album, ArtworkManager(context).albumFile(artist, album)) else null
+            return if (all.any { it.artist.equals(artist, true) && it.album.equals(album, true) })
+                folder(mediaId, album, ArtworkManager(context).albumFile(artist, album)) else null
         }
         if (mediaId.startsWith("book:")) {
             val name = Uri.decode(mediaId.removePrefix("book:"))
