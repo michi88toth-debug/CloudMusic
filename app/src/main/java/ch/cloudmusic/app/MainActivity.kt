@@ -996,13 +996,10 @@ fun PlayerScreen() {
         val albumStart = albumTracks.indexOfFirst { it.id == selectedTrack.id }
         val currentAlbumQueue = if (albumStart >= 0) albumTracks.drop(albumStart) else listOf(selectedTrack)
         val queue = if (continueArtist) {
-            val artistAlbums = cloudTracks.filter { artistOf(it).equals(artist, true) }
-                .groupBy { albumOf(it) }
-                .toSortedMap(String.CASE_INSENSITIVE_ORDER)
-            currentAlbumQueue + artistAlbums.entries
-                .dropWhile { it.key != albumOf(selectedTrack) }
-                .drop(1)
-                .flatMap { (_, tracksInAlbum) -> tracksInAlbum.sortedBy { it.name.lowercase() } }
+            val playedAlbumIds = albumTracks.map { it.id }.toSet()
+            currentAlbumQueue + cloudTracks
+                .filter { artistOf(it).equals(artist, true) && it.id !in playedAlbumIds }
+                .shuffled()
         } else currentAlbumQueue
         scope.launch {
             val ready = refreshSelectedTrack(selectedTrack)
