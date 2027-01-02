@@ -263,6 +263,7 @@ fun PlayerScreen() {
     var audiobookDurationMs by remember { mutableLongStateOf(0L) }
     var isPlaying by remember { mutableStateOf(false) }
     var queueVersion by remember { mutableIntStateOf(0) }
+    var lastProgressMediaId by remember { mutableStateOf<String?>(null) }
     var shuffleEnabled by remember { mutableStateOf(false) }
     var repeatMode by remember { mutableStateOf(0) }
     var selectedArtist by remember { mutableStateOf<String?>(null) }
@@ -648,6 +649,7 @@ fun PlayerScreen() {
             }
             onDispose { }
         } else {
+            lastProgressMediaId = null
             fun syncMetadata() {
                 val metadata = active.mediaMetadata
                 if (audiobookMode) {
@@ -658,25 +660,27 @@ fun PlayerScreen() {
                 } else {
                     metadata.title?.toString()?.takeIf { it.isNotBlank() }?.let { current = it }
                 }
-                // Read position and duration from the same current timeline window.
-                // ExoPlayer can briefly expose the previous chapter's position while
-                // a multi-item audiobook queue is transitioning.
+                // Prefer the active player's duration. The timeline window can briefly
+                // still describe the previous chapter during an automatic transition.
+                val mediaId = active.currentMediaItem?.mediaId
+                val mediaChanged = mediaId != lastProgressMediaId
+                if (mediaChanged) lastProgressMediaId = mediaId
                 val timeline = active.currentTimeline
                 val index = active.currentMediaItemIndex
                 val windowDuration = if (!timeline.isEmpty && index in 0 until timeline.windowCount) {
                     timeline.getWindow(index, androidx.media3.common.Timeline.Window()).durationMs
                         .takeIf { it > 0L }
                 } else null
-                val duration = windowDuration ?: active.duration.takeIf { it > 0L } ?: 0L
-                val rawPosition = if (active.playbackState == Player.STATE_ENDED && duration > 0L) {
-                    duration
-                } else active.currentPosition.coerceAtLeast(0L)
+                val duration = if (mediaChanged) 0L else active.duration.takeIf { it > 0L } ?: windowDuration ?: 0L
+                val rawPosition = when {
+                    mediaChanged -> 0L
+                    active.playbackState == Player.STATE_ENDED && duration > 0L -> duration
+                    else -> active.currentPosition.coerceAtLeast(0L)
+                }
                 val position = if (duration > 0L) {
-                    // Do not display a completed chapter while ExoPlayer is still
-                    // playing its final audio buffer. The last second is held until
-                    // the real STATE_ENDED event (or the next chapter transition).
-                    val visibleEnd = if (audiobookMode && active.playbackState != Player.STATE_ENDED && duration > 1000L)
-                        duration - 1000L else duration
+                    // Hold just before 100% until ExoPlayer reports the actual end.
+                    val visibleEnd = if (audiobookMode && active.playbackState != Player.STATE_ENDED && duration > 250L)
+                        duration - 250L else duration
                     rawPosition.coerceAtMost(visibleEnd)
                 } else rawPosition
                 if (audiobookMode) {
@@ -696,6 +700,10 @@ fun PlayerScreen() {
                 override fun onMediaMetadataChanged(mediaMetadata: MediaMetadata) { syncMetadata() }
                 override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
                     queueVersion++
+                    if (audiobookMode) {
+                        audiobookPositionMs = 0L
+                        audiobookDurationMs = 0L
+                    }
                     syncMetadata()
                 }
                 override fun onTimelineChanged(timeline: androidx.media3.common.Timeline, reason: Int) {
@@ -727,17 +735,20 @@ fun PlayerScreen() {
                 // Once a chapter has ended, hold its final position until the
                 // real media-item transition arrives; don't let the slider reset.
                 if (active.playbackState != Player.STATE_ENDED) {
+                    val mediaId = active.currentMediaItem?.mediaId
+                    val mediaChanged = mediaId != lastProgressMediaId
+                    if (mediaChanged) lastProgressMediaId = mediaId
                     val timeline = active.currentTimeline
                     val index = active.currentMediaItemIndex
                     val windowDuration = if (!timeline.isEmpty && index in 0 until timeline.windowCount) {
                         timeline.getWindow(index, androidx.media3.common.Timeline.Window()).durationMs
                             .takeIf { it > 0L }
                     } else null
-                    val duration = windowDuration ?: active.duration.takeIf { it > 0L } ?: 0L
-                    val position = active.currentPosition.coerceAtLeast(0L).let {
+                    val duration = if (mediaChanged) 0L else active.duration.takeIf { it > 0L } ?: windowDuration ?: 0L
+                    val position = (if (mediaChanged) 0L else active.currentPosition.coerceAtLeast(0L)).let {
                         if (duration > 0L) {
-                            val visibleEnd = if (audiobookMode && active.playbackState != Player.STATE_ENDED && duration > 1000L)
-                                duration - 1000L else duration
+                            val visibleEnd = if (audiobookMode && active.playbackState != Player.STATE_ENDED && duration > 250L)
+                                duration - 250L else duration
                             it.coerceAtMost(visibleEnd)
                         } else it
                     }
@@ -1096,6 +1107,49 @@ fun PlayerScreen() {
             player.play()
             current = selectedTrack.name.substringAfterLast(" · ")
             recordRecentArtist(artistOf(selectedTrack))
+        }
+    }
+
+    fun addTrackToQueue(track: CloudTrack) {
+        val player = controller ?: run { status = "Player startet noch."; return }
+        val currentIndex = player.currentMediaItemIndex.coerceAtLeast(-1)
+        val existingIndex = (0 until player.mediaItemCount).firstOrNull { player.getMediaItemAt(it).mediaId == track.id } ?: -1
+        if (existingIndex == currentIndex && currentIndex >= 0) {
+            status = "«${track.name.substringAfterLast(" · ")}» läuft bereits."
+            return
+        }
+        scope.launch {
+            val ready = refreshSelectedTrack(track)
+            if (controller !== player) return@launch
+            val media = MediaItem.Builder()
+                .setMediaId(ready.id)
+                .setUri(offlineUri(ready))
+                .setMediaMetadata(MediaMetadata.Builder()
+                    .setTitle(ready.name.substringAfterLast(" · "))
+                    .setArtist(artistOf(ready))
+                    .setAlbumTitle(albumOf(ready))
+                    .setExtras(Bundle().apply {
+                        putBoolean("tothify_continuation", true)
+                        putBoolean("tothify_manual_queue", true)
+                    })
+                    .build())
+                .build()
+            // Move an already queued track instead of duplicating it.
+            val queuedIndexNow = (0 until player.mediaItemCount).firstOrNull { player.getMediaItemAt(it).mediaId == track.id } ?: -1
+            if (queuedIndexNow > player.currentMediaItemIndex) player.removeMediaItem(queuedIndexNow)
+            val activeIndexNow = player.currentMediaItemIndex.coerceAtLeast(-1)
+            val upcomingCount = (player.mediaItemCount - activeIndexNow - 1).coerceAtLeast(0)
+            if (upcomingCount >= 5) {
+                // Replace the fifth upcoming entry; the selected track becomes the
+                // last visible queue entry while the playback order stays intact.
+                val replaceIndex = (activeIndexNow + 5).coerceAtMost(player.mediaItemCount - 1)
+                player.removeMediaItem(replaceIndex)
+                player.addMediaItem(replaceIndex, media)
+            } else {
+                player.addMediaItem(media)
+            }
+            queueVersion++
+            status = "«${track.name.substringAfterLast(" · ")}» wurde hinten an die Warteschlange angefügt."
         }
     }
 
@@ -1876,8 +1930,25 @@ fun PlayerScreen() {
                                         Box {
                                             var expanded by remember(track.id) { mutableStateOf(false) }
                                             IconButton(onClick = { expanded = true }) { Icon(Icons.Default.MoreVert, "Weitere Optionen", tint = Color.White) }
-                                            DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-                                                DropdownMenuItem(text = { Text("Zu Playlist hinzufügen") }, onClick = { expanded = false; selectedTrackForPlaylist = track })
+                                            DropdownMenu(
+                                                expanded = expanded,
+                                                onDismissRequest = { expanded = false },
+                                                modifier = Modifier.background(Color(0xFF1B241E), RoundedCornerShape(24.dp)),
+                                                shape = RoundedCornerShape(24.dp),
+                                                containerColor = Color(0xFF1B241E),
+                                                tonalElevation = 8.dp,
+                                                shadowElevation = 12.dp
+                                            ) {
+                                                DropdownMenuItem(
+                                                    leadingIcon = { Icon(Icons.Default.QueueMusic, null, tint = Color(0xFF1ED760)) },
+                                                    text = { Text("Zur Warteschlange hinzufügen", color = Color.White) },
+                                                    onClick = { expanded = false; addTrackToQueue(track) }
+                                                )
+                                                DropdownMenuItem(
+                                                    leadingIcon = { Icon(Icons.Default.Add, null, tint = Color(0xFF1ED760)) },
+                                                    text = { Text("Zu Playlist hinzufügen", color = Color.White) },
+                                                    onClick = { expanded = false; selectedTrackForPlaylist = track }
+                                                )
                                             }
                                         }
                                     }
@@ -1967,8 +2038,25 @@ fun PlayerScreen() {
                                         Box {
                                             var expanded by remember(track.id) { mutableStateOf(false) }
                                             IconButton(onClick = { expanded = true }) { Icon(Icons.Default.MoreVert, "Weitere Optionen", tint = Color.White) }
-                                            DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-                                                DropdownMenuItem(text = { Text("Zu Playlist hinzufügen") }, onClick = { expanded = false; selectedTrackForPlaylist = track })
+                                            DropdownMenu(
+                                                expanded = expanded,
+                                                onDismissRequest = { expanded = false },
+                                                modifier = Modifier.background(Color(0xFF1B241E), RoundedCornerShape(24.dp)),
+                                                shape = RoundedCornerShape(24.dp),
+                                                containerColor = Color(0xFF1B241E),
+                                                tonalElevation = 8.dp,
+                                                shadowElevation = 12.dp
+                                            ) {
+                                                DropdownMenuItem(
+                                                    leadingIcon = { Icon(Icons.Default.QueueMusic, null, tint = Color(0xFF1ED760)) },
+                                                    text = { Text("Zur Warteschlange hinzufügen", color = Color.White) },
+                                                    onClick = { expanded = false; addTrackToQueue(track) }
+                                                )
+                                                DropdownMenuItem(
+                                                    leadingIcon = { Icon(Icons.Default.Add, null, tint = Color(0xFF1ED760)) },
+                                                    text = { Text("Zu Playlist hinzufügen", color = Color.White) },
+                                                    onClick = { expanded = false; selectedTrackForPlaylist = track }
+                                                )
                                             }
                                         }
                                     }
@@ -2600,18 +2688,13 @@ fun PlayerScreen() {
                                     )
                                     val queuePlayer = if (audiobookMode) audiobookController else controller
                                     val queueCount = queuePlayer?.currentTimeline?.windowCount ?: 0
-                                    // Search-started tracks normally show only the selected
-                                    // item. If artist continuation has added upcoming tracks,
-                                    // expose the queue so its separate "Nächste Titel" section
-                                    // is visible in the expanded player.
-                                    val hasContinuationItems = !audiobookMode && queuePlayer != null &&
-                                        (0 until queueCount).any { index ->
-                                            queuePlayer.currentTimeline.getWindow(index, androidx.media3.common.Timeline.Window())
-                                                .mediaItem.mediaMetadata.extras?.getBoolean("tothify_continuation", false) == true
-                                        }
-                                    val queueIndices = if (!audiobookMode && singleTrackDisplay && !hasContinuationItems && queueVersion >= 0)
-                                        listOf(queuePlayer?.currentMediaItemIndex ?: 0)
-                                    else (0 until queueCount).toList()
+                                    // Show at most five upcoming music tracks. As playback advances,
+                                    // the visible window moves and the next item appears automatically.
+                                    val currentQueueIndex = queuePlayer?.currentMediaItemIndex ?: -1
+                                    val queueIndices = if (!audiobookMode && queuePlayer != null) {
+                                        val firstUpcoming = (currentQueueIndex + 1).coerceAtLeast(0)
+                                        (firstUpcoming until minOf(queueCount, firstUpcoming + 5)).toList()
+                                    } else (0 until queueCount).toList()
                                     Spacer(Modifier.height(8.dp))
                                     Row(Modifier.fillMaxWidth(), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                                         Text(formatPlaybackTime(playerPositionMs), color = Color.LightGray, fontSize = 12.sp)
@@ -2727,23 +2810,19 @@ fun PlayerScreen() {
                                             Modifier.fillMaxWidth().weight(1f).padding(top = 10.dp),
                                             contentPadding = PaddingValues(bottom = 18.dp)
                                         ) {
-                                            itemsIndexed(queueIndices) { queueRowIndex, mediaIndex ->
-                                                val window = queuePlayer!!.currentTimeline.getWindow(mediaIndex, androidx.media3.common.Timeline.Window())
-                                                val metadata = window.mediaItem.mediaMetadata
-                                                val isContinuation = metadata.extras?.getBoolean("tothify_continuation", false) == true
-                                                val previousIsContinuation = if (queueRowIndex > 0) {
-                                                    val previousIndex = queueIndices[queueRowIndex - 1]
-                                                    queuePlayer.currentTimeline.getWindow(previousIndex, androidx.media3.common.Timeline.Window())
-                                                        .mediaItem.mediaMetadata.extras?.getBoolean("tothify_continuation", false) == true
-                                                } else false
-                                                if (!audiobookMode && isContinuation && !previousIsContinuation) {
-                                                    Column(Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 8.dp)) {
+                                            if (!audiobookMode) {
+                                                item {
+                                                    Column(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 8.dp)) {
                                                         Divider(color = Color(0xFF46534A), thickness = 1.dp)
-                                                        Text("Nächste Titel", color = Color(0xFF1ED760),
+                                                        Text("Warteschlange", color = Color(0xFF1ED760),
                                                             style = MaterialTheme.typography.labelLarge,
                                                             modifier = Modifier.padding(start = 12.dp, top = 8.dp))
                                                     }
                                                 }
+                                            }
+                                            itemsIndexed(queueIndices) { _, mediaIndex ->
+                                                val window = queuePlayer!!.currentTimeline.getWindow(mediaIndex, androidx.media3.common.Timeline.Window())
+                                                val metadata = window.mediaItem.mediaMetadata
                                                 val title = metadata.title?.toString() ?: "Titel ${mediaIndex + 1}"
                                                 val subtitle = listOfNotNull(metadata.artist?.toString(), metadata.albumTitle?.toString()).filter { it.isNotBlank() }.distinct().joinToString(" · ")
                                                 val selected = mediaIndex == queuePlayer.currentMediaItemIndex
