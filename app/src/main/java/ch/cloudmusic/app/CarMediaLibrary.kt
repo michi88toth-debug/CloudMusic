@@ -250,8 +250,27 @@ internal class TothifyCarLibrary(private val context: Context, private val audio
         ioExecutor.execute {
             try {
                 future.set(mediaItems.map { requested ->
-                    if (requested.localConfiguration != null && !requested.mediaId.startsWith("resume:")) requested
-                    else findItem(requested.mediaId) ?: requested
+                    // Android Auto may keep a MediaItem (and its OneDrive
+                    // @microsoft.graph.downloadUrl) cached long after that URL
+                    // has expired. Resolve by stable Drive item ID every time
+                    // playback is requested and obtain a fresh signed URL.
+                    val resolved = findItem(requested.mediaId) ?: requested
+                    val stableId = when {
+                        requested.mediaId.startsWith("resume:") -> Uri.decode(requested.mediaId.removePrefix("resume:"))
+                        resolved.mediaId.isNotBlank() -> resolved.mediaId
+                        else -> requested.mediaId
+                    }
+                    if (resolved.localConfiguration == null || stableId.isBlank()) resolved
+                    else try {
+                        val freshUrl = kotlinx.coroutines.runBlocking {
+                            OneDriveClient(context).refreshStreamUrl(stableId)
+                        }
+                        resolved.buildUpon().setUri(Uri.parse(freshUrl)).build()
+                    } catch (_: Exception) {
+                        // Preserve the resolved item so the player error
+                        // listener can retry URL refresh during playback.
+                        resolved
+                    }
                 })
             } catch (_: Exception) { future.set(mediaItems) }
         }
