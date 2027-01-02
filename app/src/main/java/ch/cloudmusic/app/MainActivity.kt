@@ -1009,7 +1009,7 @@ fun PlayerScreen() {
                 MediaItem.Builder().setMediaId(track.id).setUri(offlineUri(track)).setMediaMetadata(metadata).build()
             }
             if (controller !== player) return@launch
-            stopOtherPlayer(false); player.setMediaItems(media, 0, 0L); player.prepare(); player.seekTo(0, 0L); player.play()
+            stopOtherPlayer(false); player.repeatMode = Player.REPEAT_MODE_OFF; player.setMediaItems(media, 0, 0L); player.prepare(); player.seekTo(0, 0L); player.play()
             current = selectedTrack.name.substringAfterLast(" · ")
             recordRecentArtist(artist)
             recentTracks = (listOf(selectedTrack.id) + recentTracks.filter { it != selectedTrack.id }).take(12)
