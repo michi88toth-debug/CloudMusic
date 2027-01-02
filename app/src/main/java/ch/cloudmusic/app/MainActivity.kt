@@ -2292,8 +2292,25 @@ fun PlayerScreen() {
                                                     Box {
                                                         var expanded by remember(track.id) { mutableStateOf(false) }
                                                         IconButton(onClick = { expanded = true }) { Icon(Icons.Default.MoreVert, "Weitere Optionen", tint = Color.White) }
-                                                        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-                                                            DropdownMenuItem(text = { Text("Zu Playlist hinzufügen") }, onClick = { expanded = false; selectedTrackForPlaylist = track })
+                                                        DropdownMenu(
+                                                            expanded = expanded,
+                                                            onDismissRequest = { expanded = false },
+                                                            modifier = Modifier.background(Color(0xFF1B241E), RoundedCornerShape(24.dp)),
+                                                            shape = RoundedCornerShape(24.dp),
+                                                            containerColor = Color(0xFF1B241E),
+                                                            tonalElevation = 8.dp,
+                                                            shadowElevation = 12.dp
+                                                        ) {
+                                                            DropdownMenuItem(
+                                                                leadingIcon = { Icon(Icons.Default.QueueMusic, null, tint = Color(0xFF1ED760)) },
+                                                                text = { Text("Zur Warteschlange hinzufügen", color = Color.White) },
+                                                                onClick = { expanded = false; addTrackToQueue(track) }
+                                                            )
+                                                            DropdownMenuItem(
+                                                                leadingIcon = { Icon(Icons.Default.Add, null, tint = Color(0xFF1ED760)) },
+                                                                text = { Text("Zu Playlist hinzufügen", color = Color.White) },
+                                                                onClick = { expanded = false; selectedTrackForPlaylist = track }
+                                                            )
                                                         }
                                                     }
                                                 }
@@ -2520,8 +2537,25 @@ fun PlayerScreen() {
                                                     Box {
                                                         var expanded by remember(track.id) { mutableStateOf(false) }
                                                         IconButton(onClick = { expanded = true }) { Icon(Icons.Default.MoreVert, "Weitere Optionen", tint = Color.White) }
-                                                        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-                                                            DropdownMenuItem(text = { Text("Zu Playlist hinzufügen") }, onClick = { expanded = false; selectedTrackForPlaylist = track })
+                                                        DropdownMenu(
+                                                            expanded = expanded,
+                                                            onDismissRequest = { expanded = false },
+                                                            modifier = Modifier.background(Color(0xFF1B241E), RoundedCornerShape(24.dp)),
+                                                            shape = RoundedCornerShape(24.dp),
+                                                            containerColor = Color(0xFF1B241E),
+                                                            tonalElevation = 8.dp,
+                                                            shadowElevation = 12.dp
+                                                        ) {
+                                                            DropdownMenuItem(
+                                                                leadingIcon = { Icon(Icons.Default.QueueMusic, null, tint = Color(0xFF1ED760)) },
+                                                                text = { Text("Zur Warteschlange hinzufügen", color = Color.White) },
+                                                                onClick = { expanded = false; addTrackToQueue(track) }
+                                                            )
+                                                            DropdownMenuItem(
+                                                                leadingIcon = { Icon(Icons.Default.Add, null, tint = Color(0xFF1ED760)) },
+                                                                text = { Text("Zu Playlist hinzufügen", color = Color.White) },
+                                                                onClick = { expanded = false; selectedTrackForPlaylist = track }
+                                                            )
                                                         }
                                                     }
                                                 }
