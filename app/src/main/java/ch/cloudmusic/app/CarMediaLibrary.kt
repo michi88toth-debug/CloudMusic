@@ -273,11 +273,10 @@ internal class TothifyCarLibrary(
                         var freshUrl: String? = null
                         var lastError: Exception? = null
                         for (attempt in 0 until 4) {
-                            if (attempt > 0) kotlinx.coroutines.delay(600L * attempt)
+                            if (attempt > 0) Thread.sleep(600L * attempt)
                             try {
-                                freshUrl = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                                    OneDriveClient(context).refreshStreamUrl(stableId)
-                                }
+                                // This callback already runs on ioExecutor.
+                                freshUrl = OneDriveClient(context).refreshStreamUrl(stableId)
                                 if (!freshUrl.isNullOrBlank()) break
                             } catch (e: Exception) {
                                 lastError = e
