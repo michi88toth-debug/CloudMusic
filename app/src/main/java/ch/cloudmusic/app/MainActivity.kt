@@ -1138,18 +1138,17 @@ fun PlayerScreen() {
             val queuedIndexNow = (0 until player.mediaItemCount).firstOrNull { player.getMediaItemAt(it).mediaId == track.id } ?: -1
             if (queuedIndexNow > player.currentMediaItemIndex) player.removeMediaItem(queuedIndexNow)
             val activeIndexNow = player.currentMediaItemIndex.coerceAtLeast(-1)
+            val insertIndex = (activeIndexNow + 1).coerceIn(0, player.mediaItemCount)
             val upcomingCount = (player.mediaItemCount - activeIndexNow - 1).coerceAtLeast(0)
             if (upcomingCount >= 5) {
-                // Replace the fifth upcoming entry; the selected track becomes the
-                // last visible queue entry while the playback order stays intact.
-                val replaceIndex = (activeIndexNow + 5).coerceAtMost(player.mediaItemCount - 1)
-                player.removeMediaItem(replaceIndex)
-                player.addMediaItem(replaceIndex, media)
-            } else {
-                player.addMediaItem(media)
+                // Keep the five-entry limit: remove the last upcoming item,
+                // then put the manually selected track at the front.
+                val lastUpcomingIndex = (activeIndexNow + 5).coerceAtMost(player.mediaItemCount - 1)
+                player.removeMediaItem(lastUpcomingIndex)
             }
+            player.addMediaItem(insertIndex, media)
             queueVersion++
-            status = "«${track.name.substringAfterLast(" · ")}» wurde hinten an die Warteschlange angefügt."
+            status = "«${track.name.substringAfterLast(" · ")}» wird als Nächstes gespielt."
         }
     }
 
