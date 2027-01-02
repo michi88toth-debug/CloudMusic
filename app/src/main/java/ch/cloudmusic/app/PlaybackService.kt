@@ -158,7 +158,8 @@ class PlaybackService : MediaLibraryService() {
         }
     }
     private fun trackArtist(track: CloudTrack): String =
-        track.artist.takeIf { it.isNotBlank() } ?: track.name.substringBeforeLast(" · ").substringAfterLast("/")
+        track.artist.takeIf { it.isNotBlank() }
+            ?: track.name.substringBeforeLast(" · ").substringBeforeLast("/").substringBeforeLast("/").substringAfterLast("/")
     private fun trackAlbum(track: CloudTrack): String =
         track.album.takeIf { it.isNotBlank() } ?: track.name.substringBeforeLast(" · ").substringAfterLast("/")
     private fun maybeExtendArtistQueue() {
