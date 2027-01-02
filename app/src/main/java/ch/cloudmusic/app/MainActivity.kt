@@ -990,7 +990,14 @@ fun PlayerScreen() {
         val player = controller ?: run { status = "Player startet noch."; return }
         val selectedTrack = cloudTracks[index]
         val artist = artistOf(selectedTrack)
-        val queue = if (continueArtist) listOf(selectedTrack) + cloudTracks.filter { it.id != selectedTrack.id && artistOf(it).equals(artist, true) }.shuffled() else listOf(selectedTrack)
+        val queue = if (continueArtist) {
+            val artistTracks = cloudTracks.filter { artistOf(it).equals(artist, true) }
+                .groupBy { albumOf(it) }
+                .toSortedMap(String.CASE_INSENSITIVE_ORDER)
+                .flatMap { (_, albumTracks) -> albumTracks.sortedBy { it.name.lowercase() } }
+            val selectedPosition = artistTracks.indexOfFirst { it.id == selectedTrack.id }
+            if (selectedPosition >= 0) artistTracks.drop(selectedPosition) else listOf(selectedTrack)
+        } else listOf(selectedTrack)
         scope.launch {
             val ready = refreshSelectedTrack(selectedTrack)
             val readyQueue = queue.map { if (it.id == selectedTrack.id) ready else it }
