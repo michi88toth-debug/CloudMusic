@@ -1,5 +1,7 @@
 package ch.cloudmusic.app
 
+import kotlinx.coroutines.runBlocking
+
 import android.content.Context
 import android.net.Uri
 import androidx.media3.common.MediaItem
