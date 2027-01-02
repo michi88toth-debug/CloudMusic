@@ -2609,11 +2609,9 @@ fun PlayerScreen() {
                                             queuePlayer.currentTimeline.getWindow(index, androidx.media3.common.Timeline.Window())
                                                 .mediaItem.mediaMetadata.extras?.getBoolean("tothify_continuation", false) == true
                                         }
-                                    val queueIndices = if (!audiobookMode && singleTrackDisplay && !hasContinuationItems)
+                                    val queueIndices = if (!audiobookMode && singleTrackDisplay && !hasContinuationItems && queueVersion >= 0)
                                         listOf(queuePlayer?.currentMediaItemIndex ?: 0)
                                     else (0 until queueCount).toList()
-                                    @Suppress("UNUSED_EXPRESSION")
-                                    queueVersion
                                     Spacer(Modifier.height(8.dp))
                                     Row(Modifier.fillMaxWidth(), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                                         Text(formatPlaybackTime(playerPositionMs), color = Color.LightGray, fontSize = 12.sp)
