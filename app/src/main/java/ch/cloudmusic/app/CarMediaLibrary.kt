@@ -7,6 +7,7 @@ import android.net.Uri
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
+import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.session.MediaLibraryService
 import androidx.media3.session.LibraryResult
@@ -346,7 +347,7 @@ internal class TothifyCarLibrary(
 
         val albums = all.filter { it.artist == artist }
             .groupBy { it.album }
-            .toSortedMap(compareBy(String.CASE_INSENSITIVE_ORDER))
+            .toSortedMap(String.CASE_INSENSITIVE_ORDER)
             .mapValues { (_, albumTracks) -> albumTracks.sortedBy { it.name.lowercase() } }
         if (albums.isEmpty()) return null
 
