@@ -657,14 +657,26 @@ fun PlayerScreen() {
                 } else {
                     metadata.title?.toString()?.takeIf { it.isNotBlank() }?.let { current = it }
                 }
-                // Update immediately on item changes, seeks and timeline changes;
-                // the ticker below then keeps the visible slider moving smoothly.
+                // Read position and duration from the same current timeline window.
+                // ExoPlayer can briefly expose the previous chapter's position while
+                // a multi-item audiobook queue is transitioning.
+                val timeline = active.currentTimeline
+                val index = active.currentMediaItemIndex
+                val windowDuration = if (!timeline.isEmpty && index in 0 until timeline.windowCount) {
+                    timeline.getWindow(index, androidx.media3.common.Timeline.Window()).durationMs
+                        .takeIf { it > 0L }
+                } else null
+                val duration = windowDuration ?: active.duration.takeIf { it > 0L } ?: 0L
+                val rawPosition = if (active.playbackState == Player.STATE_ENDED && duration > 0L) {
+                    duration
+                } else active.currentPosition.coerceAtLeast(0L)
+                val position = if (duration > 0L) rawPosition.coerceAtMost(duration) else rawPosition
                 if (audiobookMode) {
-                    audiobookPositionMs = active.currentPosition.coerceAtLeast(0L)
-                    audiobookDurationMs = active.duration.takeIf { it > 0L } ?: 0L
+                    audiobookDurationMs = duration
+                    audiobookPositionMs = position
                 } else {
-                    musicPositionMs = active.currentPosition.coerceAtLeast(0L)
-                    musicDurationMs = active.duration.takeIf { it > 0L } ?: 0L
+                    musicDurationMs = duration
+                    musicPositionMs = position
                 }
             }
             val listener = object : Player.Listener {
@@ -697,12 +709,25 @@ fun PlayerScreen() {
         while (true) {
             val active = if (audiobookMode) audiobookController else controller
             if (active != null) {
-                if (audiobookMode) {
-                    audiobookPositionMs = active.currentPosition.coerceAtLeast(0L)
-                    audiobookDurationMs = active.duration.takeIf { it > 0L } ?: 0L
-                } else {
-                    musicPositionMs = active.currentPosition.coerceAtLeast(0L)
-                    musicDurationMs = active.duration.takeIf { it > 0L } ?: 0L
+                // Once a chapter has ended, hold its final position until the
+                // real media-item transition arrives; don't let the slider reset.
+                if (active.playbackState != Player.STATE_ENDED) {
+                    val timeline = active.currentTimeline
+                    val index = active.currentMediaItemIndex
+                    val windowDuration = if (!timeline.isEmpty && index in 0 until timeline.windowCount) {
+                        timeline.getWindow(index, androidx.media3.common.Timeline.Window()).durationMs
+                            .takeIf { it > 0L }
+                    } else null
+                    val duration = windowDuration ?: active.duration.takeIf { it > 0L } ?: 0L
+                    val position = active.currentPosition.coerceAtLeast(0L)
+                        .let { if (duration > 0L) it.coerceAtMost(duration) else it }
+                    if (audiobookMode) {
+                        audiobookDurationMs = duration
+                        audiobookPositionMs = position
+                    } else {
+                        musicDurationMs = duration
+                        musicPositionMs = position
+                    }
                 }
             }
             val sleepPrefsName = if (audiobookMode) "cm_audiobooks" else "cm_sleep"
@@ -1007,8 +1032,15 @@ fun PlayerScreen() {
         scope.launch {
             val ready = refreshSelectedTrack(selectedTrack)
             val readyQueue = queue.map { if (it.id == selectedTrack.id) ready else it }
-            val media = readyQueue.map { track ->
-                val metadata = MediaMetadata.Builder().setTitle(track.name.substringAfterLast(" · ")).setArtist(artistOf(track)).setAlbumTitle(albumOf(track)).build()
+            val media = readyQueue.mapIndexed { queueIndex, track ->
+                val metadata = MediaMetadata.Builder()
+                    .setTitle(track.name.substringAfterLast(" · "))
+                    .setArtist(artistOf(track))
+                    .setAlbumTitle(albumOf(track))
+                    .setExtras(Bundle().apply {
+                        putBoolean("tothify_continuation", continueArtist && queueIndex >= currentAlbumQueue.size)
+                    })
+                    .build()
                 MediaItem.Builder().setMediaId(track.id).setUri(offlineUri(track)).setMediaMetadata(metadata).build()
             }
             if (controller !== player) return@launch
@@ -2664,9 +2696,23 @@ fun PlayerScreen() {
                                             Modifier.fillMaxWidth().weight(1f).padding(top = 10.dp),
                                             contentPadding = PaddingValues(bottom = 18.dp)
                                         ) {
-                                            itemsIndexed(queueIndices) { _, mediaIndex ->
+                                            itemsIndexed(queueIndices) { queueRowIndex, mediaIndex ->
                                                 val window = queuePlayer!!.currentTimeline.getWindow(mediaIndex, androidx.media3.common.Timeline.Window())
                                                 val metadata = window.mediaItem.mediaMetadata
+                                                val isContinuation = metadata.extras?.getBoolean("tothify_continuation", false) == true
+                                                val previousIsContinuation = if (queueRowIndex > 0) {
+                                                    val previousIndex = queueIndices[queueRowIndex - 1]
+                                                    queuePlayer.currentTimeline.getWindow(previousIndex, androidx.media3.common.Timeline.Window())
+                                                        .mediaItem.mediaMetadata.extras?.getBoolean("tothify_continuation", false) == true
+                                                } else false
+                                                if (!audiobookMode && isContinuation && !previousIsContinuation) {
+                                                    Column(Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 8.dp)) {
+                                                        Divider(color = Color(0xFF46534A), thickness = 1.dp)
+                                                        Text("Nächste Titel", color = Color(0xFF1ED760),
+                                                            style = MaterialTheme.typography.labelLarge,
+                                                            modifier = Modifier.padding(start = 12.dp, top = 8.dp))
+                                                    }
+                                                }
                                                 val title = metadata.title?.toString() ?: "Titel ${mediaIndex + 1}"
                                                 val subtitle = listOfNotNull(metadata.artist?.toString(), metadata.albumTitle?.toString()).filter { it.isNotBlank() }.distinct().joinToString(" · ")
                                                 val selected = mediaIndex == queuePlayer.currentMediaItemIndex
