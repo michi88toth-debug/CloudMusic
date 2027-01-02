@@ -276,7 +276,7 @@ internal class TothifyCarLibrary(
                             if (attempt > 0) Thread.sleep(600L * attempt)
                             try {
                                 // This callback already runs on ioExecutor.
-                                freshUrl = OneDriveClient(context).refreshStreamUrl(stableId)
+                                freshUrl = runBlocking { OneDriveClient(context).refreshStreamUrl(stableId) }
                                 if (!freshUrl.isNullOrBlank()) break
                             } catch (e: Exception) {
                                 lastError = e
