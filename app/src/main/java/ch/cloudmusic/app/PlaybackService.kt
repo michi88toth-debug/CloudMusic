@@ -188,7 +188,9 @@ class PlaybackService : MediaLibraryService() {
             MediaItem.Builder().setMediaId(track.id).setUri(Uri.parse(track.streamUrl))
                 .setMediaMetadata(MediaMetadata.Builder()
                     .setTitle(track.title.takeIf { it.isNotBlank() } ?: track.name.substringAfterLast(" · "))
-                    .setArtist(trackArtist(track)).setAlbumTitle(trackAlbum(track)).build())
+                    .setArtist(trackArtist(track)).setAlbumTitle(trackAlbum(track))
+                    .setExtras(android.os.Bundle().apply { putBoolean("tothify_continuation", true) })
+                    .build())
                 .build()
         })
     }
