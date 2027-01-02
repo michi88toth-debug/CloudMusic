@@ -6,9 +6,10 @@ import java.io.File
 import java.io.InputStreamReader
 
 /**
- * Reads the persisted OneDrive library as a JSON stream.
- * Unlike readText()+JSONArray this does not allocate a second copy of the
- * entire (potentially very large) library as one UTF-16 String.
+ * Reads library metadata as a stream. Expiring OneDrive download URLs are
+ * deliberately not retained: they are long, short-lived strings which
+ * needlessly inflate the heap. Playback resolves a fresh URL from the stable
+ * Drive item ID when needed.
  */
 internal fun readTrackLibrary(context: Context, fileName: String): List<CloudTrack> {
     val file: File = context.getFileStreamPath(fileName)
@@ -22,7 +23,6 @@ internal fun readTrackLibrary(context: Context, fileName: String): List<CloudTra
             while (reader.hasNext()) {
                 var id = ""
                 var name = ""
-                var url = ""
                 var artist = ""
                 var album = ""
                 var title = ""
@@ -31,7 +31,9 @@ internal fun readTrackLibrary(context: Context, fileName: String): List<CloudTra
                     when (reader.nextName()) {
                         "id" -> id = reader.nextString()
                         "name" -> name = reader.nextString()
-                        "url" -> url = reader.nextString()
+                        // Older library files contain this field. Consume it,
+                        // but never keep the expiring URL in the in-memory model.
+                        "url" -> reader.skipValue()
                         "artist" -> artist = reader.nextString()
                         "album" -> album = reader.nextString()
                         "title" -> title = reader.nextString()
@@ -39,8 +41,15 @@ internal fun readTrackLibrary(context: Context, fileName: String): List<CloudTra
                     }
                 }
                 reader.endObject()
-                if (id.isNotBlank() && name.isNotBlank() && url.isNotBlank()) {
-                    result.add(CloudTrack(id, name, url, artist, album, title))
+                if (id.isNotBlank() && name.isNotBlank()) {
+                    result.add(CloudTrack(
+                        id = id,
+                        name = name,
+                        streamUrl = "https://graph.microsoft.com/v1.0/me/drive/items/$id/content",
+                        artist = artist,
+                        album = album,
+                        title = title
+                    ))
                 }
             }
             reader.endArray()
