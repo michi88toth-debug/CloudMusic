@@ -250,6 +250,64 @@ internal class TothifyCarLibrary(
     }
 
     /**
+     * Expand an Android Auto audiobook selection only within its own book.
+     * A selected book starts at its first volume; a volume starts at that
+     * volume; a track starts at that track. Resume entries retain their saved
+     * listening position and then continue through the remaining book.
+     */
+    private fun expandedAudiobookQueue(mediaId: String): List<MediaItem>? {
+        if (!audiobooks) return null
+
+        val all = tracks
+        var selectedTrack: CarTrack? = null
+        var selectedBook: String? = null
+        var selectedVolume: String? = null
+        var resumePosition = 0L
+
+        when {
+            mediaId.startsWith("resume:") -> {
+                val id = Uri.decode(mediaId.removePrefix("resume:"))
+                val resume = resumes().firstOrNull { it.trackId == id } ?: return null
+                selectedTrack = all.firstOrNull { it.id == id } ?: return null
+                selectedBook = selectedTrack.bookName
+                selectedVolume = selectedTrack.volumeName
+                resumePosition = resume.positionMs
+            }
+            mediaId.startsWith("book:") ->
+                selectedBook = Uri.decode(mediaId.removePrefix("book:"))
+            mediaId.startsWith("volume:") -> {
+                val parts = mediaId.removePrefix("volume:").split(":", limit = 2)
+                if (parts.size != 2) return null
+                selectedBook = Uri.decode(parts[0])
+                selectedVolume = Uri.decode(parts[1])
+            }
+            else -> {
+                selectedTrack = all.firstOrNull { it.id == mediaId } ?: return null
+                selectedBook = selectedTrack.bookName
+                selectedVolume = selectedTrack.volumeName
+            }
+        }
+
+        val book = selectedBook ?: return null
+        val bookTracks = all.filter { it.bookName == book }
+            .groupBy { it.volumeName }
+            .toSortedMap(compareBy(String.CASE_INSENSITIVE_ORDER))
+            .flatMap { (_, volumeTracks) -> volumeTracks.sortedBy { it.name.lowercase() } }
+        if (bookTracks.isEmpty()) return null
+
+        val start = when {
+            selectedTrack != null -> bookTracks.indexOfFirst { it.id == selectedTrack.id }
+            selectedVolume != null -> bookTracks.indexOfFirst { it.volumeName == selectedVolume }
+            else -> 0
+        }
+        if (start < 0) return null
+
+        return bookTracks.drop(start).mapIndexed { index, track ->
+            playable(track, if (index == 0) resumePosition else 0L)
+        }
+    }
+
+    /**
      * Android Auto sends a single browsed artist, album or track as a playlist
      * selection. Expand that selection to a bounded artist queue so playback
      * advances across that artist's albums, but never into another artist.
@@ -312,12 +370,14 @@ internal class TothifyCarLibrary(
         startPositionMs: Long
     ): ListenableFuture<MediaSession.MediaItemsWithStartPosition> {
         if (controller.packageName == "com.google.android.projection.gearhead" &&
-            !audiobooks && mediaItems.size == 1) {
-            val expanded = expandedMusicQueue(mediaItems[0].mediaId)
+            mediaItems.size == 1) {
+            val selectedId = mediaItems[0].mediaId
+            val audiobookQueue = if (audiobooks) expandedAudiobookQueue(selectedId) else null
+            val musicQueue = if (!audiobooks) expandedMusicQueue(selectedId)?.first else null
+            val expanded = audiobookQueue ?: musicQueue
             if (expanded != null) {
-                val (queue, _) = expanded
                 return Futures.transform(
-                    onAddMediaItems(mediaSession, controller, queue),
+                    onAddMediaItems(mediaSession, controller, expanded),
                     { resolved ->
                         MediaSession.MediaItemsWithStartPosition(
                             ImmutableList.copyOf(resolved), 0, startPositionMs
