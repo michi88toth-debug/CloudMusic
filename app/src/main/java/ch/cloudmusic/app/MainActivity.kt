@@ -1047,35 +1047,94 @@ fun PlayerScreen() {
     if (selectedArtist != null) { /* artist dialog follows below */ }
     if (showSettings) AlertDialog(
         onDismissRequest = { showSettings = false },
-        title = { Text("Einstellungen") },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                if (!audiobookMode) {
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Column(Modifier.weight(1f)) {
-                            Text("Interpret weiterspielen")
-                            Text("Nach Album oder Titel weitere Songs dieses Interpreten zufällig abspielen.", style = MaterialTheme.typography.bodySmall, color = Color.Gray)
-                        }
-                        Switch(checked = continueArtist, onCheckedChange = {
-                            continueArtist = it
-                            ctx.getSharedPreferences("cm_settings", 0).edit().putBoolean("continue_artist", it).apply()
-                        })
-                    }
-                }
-                OutlinedButton(onClick = { showBackupMenu = true }, modifier = Modifier.fillMaxWidth()) { Text("Datensicherung") }
-                OutlinedButton(onClick = {
-                    artworkDiagnosticsText = ArtworkDiagnostics.snapshot()
-                    showArtworkDiagnostics = true
-                }, modifier = Modifier.fillMaxWidth()) { Text("Bild-Ladezeiten prüfen") }
-                OutlinedButton(
-                    onClick = { showResetConfirm = true },
-                    modifier = Modifier.fillMaxWidth(),
-                    border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFB86A6A)),
-                    colors = androidx.compose.material3.ButtonDefaults.outlinedButtonColors(contentColor = Color(0xFFFF8A80))
-                ) { Text(if (audiobookMode) "Hörbuchbibliothek zurücksetzen" else "Musikbibliothek zurücksetzen") }
+        title = {
+            Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                Icon(Icons.Default.Settings, contentDescription = null, tint = Color(0xFF1ED760), modifier = Modifier.size(24.dp))
+                Spacer(Modifier.width(10.dp))
+                Text("Einstellungen", color = Color.White, fontWeight = FontWeight.SemiBold)
             }
         },
-        confirmButton = { TextButton(onClick = { showSettings = false }) { Text("Fertig") } }
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                if (!audiobookMode) {
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(18.dp),
+                        color = Color(0xFF202923)
+                    ) {
+                        Row(
+                            Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
+                        ) {
+                            Column(Modifier.weight(1f)) {
+                                Text("Interpret weiterspielen", color = Color.White, fontWeight = FontWeight.Medium)
+                                Spacer(Modifier.height(3.dp))
+                                Text("Nach Album oder Titel weitere Songs dieses Interpreten zufällig abspielen.", style = MaterialTheme.typography.bodySmall, color = Color(0xFFB8C4BB))
+                            }
+                            Spacer(Modifier.width(8.dp))
+                            Switch(checked = continueArtist, onCheckedChange = {
+                                continueArtist = it
+                                ctx.getSharedPreferences("cm_settings", 0).edit().putBoolean("continue_artist", it).apply()
+                            }, colors = SwitchDefaults.colors(checkedThumbColor = Color(0xFF07140B), checkedTrackColor = Color(0xFF1ED760)))
+                        }
+                    }
+                }
+                Surface(
+                    onClick = { showBackupMenu = true },
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(18.dp),
+                    color = Color(0xFF202923)
+                ) {
+                    Row(Modifier.padding(horizontal = 14.dp, vertical = 15.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                        Icon(Icons.Default.Cloud, contentDescription = null, tint = Color(0xFF1ED760))
+                        Spacer(Modifier.width(12.dp))
+                        Text("Datensicherung", color = Color.White, fontWeight = FontWeight.Medium)
+                        Spacer(Modifier.weight(1f))
+                        Icon(Icons.Default.ChevronRight, contentDescription = null, tint = Color(0xFF9EAAA1))
+                    }
+                }
+                Surface(
+                    onClick = {
+                        artworkDiagnosticsText = ArtworkDiagnostics.snapshot()
+                        showArtworkDiagnostics = true
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(18.dp),
+                    color = Color(0xFF202923)
+                ) {
+                    Row(Modifier.padding(horizontal = 14.dp, vertical = 15.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                        Icon(Icons.Default.Album, contentDescription = null, tint = Color(0xFF1ED760))
+                        Spacer(Modifier.width(12.dp))
+                        Text("Bild-Ladezeiten prüfen", color = Color.White, fontWeight = FontWeight.Medium)
+                        Spacer(Modifier.weight(1f))
+                        Icon(Icons.Default.ChevronRight, contentDescription = null, tint = Color(0xFF9EAAA1))
+                    }
+                }
+                Surface(
+                    onClick = { showResetConfirm = true },
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(18.dp),
+                    color = Color(0xFF302322)
+                ) {
+                    Row(Modifier.padding(horizontal = 14.dp, vertical = 15.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                        Icon(Icons.Default.Delete, contentDescription = null, tint = Color(0xFFFF8A80))
+                        Spacer(Modifier.width(12.dp))
+                        Text(if (audiobookMode) "Hörbuchbibliothek zurücksetzen" else "Musikbibliothek zurücksetzen", color = Color(0xFFFFB4AB), fontWeight = FontWeight.Medium)
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = { showSettings = false }) {
+                Text("Fertig", color = Color(0xFF1ED760), fontWeight = FontWeight.SemiBold)
+            }
+        },
+        shape = RoundedCornerShape(26.dp),
+        containerColor = Color(0xFF1B241E),
+        titleContentColor = Color.White,
+        textContentColor = Color.White,
+        tonalElevation = 8.dp
     )
     if (showBackupMenu) AlertDialog(
         onDismissRequest = { showBackupMenu = false },
