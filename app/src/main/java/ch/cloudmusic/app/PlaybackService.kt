@@ -173,7 +173,11 @@ class PlaybackService : MediaLibraryService() {
         player = p
         persistentState = PersistentPlayerState(this, "cm_music_player_state", p)
         urlRefreshHandler = OneDriveUrlRefreshHandler(this, p)
-        session = MediaLibrarySession.Builder(this, p, TothifyCarLibrary(this, audiobooks = false))
+        session = MediaLibrarySession.Builder(this, p, TothifyCarLibrary(this, audiobooks = false) {
+            // PersistentPlayerState has already restored the last queue and
+            // exact position. Android Auto's root request is the resume signal.
+            if (p.mediaItemCount > 0 && !p.isPlaying) p.play()
+        })
             .setId("tothify_music_session").build()
     }
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -451,7 +455,10 @@ class AudiobookPlaybackService : MediaLibraryService() {
                 if (playbackState == Player.STATE_READY || playbackState == Player.STATE_ENDED) saveAudiobookResume()
             }
         })
-        session = MediaLibrarySession.Builder(this, p, TothifyCarLibrary(this, audiobooks = true))
+        session = MediaLibrarySession.Builder(this, p, TothifyCarLibrary(this, audiobooks = true) {
+            // Resume the saved audiobook/chapter position, not the beginning.
+            if (p.mediaItemCount > 0 && !p.isPlaying) p.play()
+        })
             .setId("tothify_audiobook_session").build()
     }
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
