@@ -35,6 +35,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
+import java.util.concurrent.Executors
 
 
 private class OneDriveUrlRefreshHandler(context: android.content.Context, private val player: ExoPlayer) {
@@ -148,6 +149,42 @@ class PlaybackService : MediaLibraryService() {
     private var session: MediaLibrarySession? = null
     private var persistentState: PersistentPlayerState? = null
     private var urlRefreshHandler: OneDriveUrlRefreshHandler? = null
+    @Volatile private var continuationTracks: List<CloudTrack> = emptyList()
+    private val continuationExecutor = Executors.newSingleThreadExecutor()
+    private val continuationListener = object : Player.Listener {
+        override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) { maybeExtendArtistQueue() }
+        override fun onPlaybackStateChanged(playbackState: Int) {
+            if (playbackState == Player.STATE_READY || playbackState == Player.STATE_ENDED) maybeExtendArtistQueue()
+        }
+    }
+    private fun trackArtist(track: CloudTrack): String =
+        track.artist.takeIf { it.isNotBlank() } ?: track.name.substringBeforeLast(" · ").substringAfterLast("/")
+    private fun trackAlbum(track: CloudTrack): String =
+        track.album.takeIf { it.isNotBlank() } ?: track.name.substringBeforeLast(" · ").substringAfterLast("/")
+    private fun maybeExtendArtistQueue() {
+        val p = player ?: return
+        if (!getSharedPreferences("cm_settings", MODE_PRIVATE).getBoolean("continue_artist", false)) return
+        if (p.mediaItemCount == 0 || p.currentMediaItemIndex < 0 || p.mediaItemCount - p.currentMediaItemIndex > 3) return
+        val current = p.currentMediaItem ?: return
+        val artist = current.mediaMetadata.artist?.toString()?.trim().orEmpty()
+        if (artist.isBlank()) return
+        for (i in 0 until p.mediaItemCount) {
+            if (!p.getMediaItemAt(i).mediaMetadata.artist?.toString().orEmpty().equals(artist, true)) return
+        }
+        val allArtistTracks = continuationTracks.filter { trackArtist(it).equals(artist, true) }
+        if (allArtistTracks.isEmpty()) return
+        val queuedIds = (0 until p.mediaItemCount).mapTo(HashSet()) { p.getMediaItemAt(it).mediaId }
+        var nextBatch = allArtistTracks.filter { it.id !in queuedIds }.shuffled()
+        if (nextBatch.isEmpty()) nextBatch = allArtistTracks.filter { it.id != current.mediaId }.shuffled()
+        if (nextBatch.isEmpty()) return
+        p.addMediaItems(nextBatch.map { track ->
+            MediaItem.Builder().setMediaId(track.id).setUri(Uri.parse(track.streamUrl))
+                .setMediaMetadata(MediaMetadata.Builder()
+                    .setTitle(track.title.takeIf { it.isNotBlank() } ?: track.name.substringAfterLast(" · "))
+                    .setArtist(trackArtist(track)).setAlbumTitle(trackAlbum(track)).build())
+                .build()
+        })
+    }
     private val timerHandler = Handler(Looper.getMainLooper())
     private val timerTask = Runnable {
         player?.pause()
@@ -183,6 +220,11 @@ class PlaybackService : MediaLibraryService() {
         // expired OneDrive URL, including on Android Auto service startup.
         urlRefreshHandler = OneDriveUrlRefreshHandler(this, p)
         persistentState = PersistentPlayerState(this, "cm_music_player_state", p)
+        p.addListener(continuationListener)
+        continuationExecutor.execute {
+            continuationTracks = runCatching { readTrackLibrary(this, "cloudmusic_tracks.json") }.getOrDefault(emptyList())
+            Handler(Looper.getMainLooper()).post { maybeExtendArtistQueue() }
+        }
         session = MediaLibrarySession.Builder(this, p, TothifyCarLibrary(this, audiobooks = false) {
             // PersistentPlayerState has already restored the last queue and
             // exact position. Android Auto's root request is the resume signal.
@@ -211,6 +253,8 @@ class PlaybackService : MediaLibraryService() {
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaLibrarySession? = session
     override fun onDestroy() {
         timerHandler.removeCallbacks(timerTask)
+        player?.removeListener(continuationListener)
+        continuationExecutor.shutdownNow()
         persistentState?.release(); persistentState = null
         urlRefreshHandler?.release(); urlRefreshHandler = null
         session?.release(); player?.release(); session = null; player = null
