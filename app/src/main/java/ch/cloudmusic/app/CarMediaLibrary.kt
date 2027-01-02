@@ -39,7 +39,11 @@ private data class CarTrack(
 private data class CarResume(val bookKey: String, val trackId: String, val volumeKey: String, val positionMs: Long, val updatedAt: Long)
 
 @OptIn(UnstableApi::class)
-internal class TothifyCarLibrary(private val context: Context, private val audiobooks: Boolean) :
+internal class TothifyCarLibrary(
+    private val context: Context,
+    private val audiobooks: Boolean,
+    private val onAndroidAutoConnected: () -> Unit = {}
+) :
     MediaLibraryService.MediaLibrarySession.Callback {
 
     private val ioExecutor = Executors.newSingleThreadExecutor()
@@ -281,8 +285,16 @@ internal class TothifyCarLibrary(private val context: Context, private val audio
         session: MediaLibraryService.MediaLibrarySession,
         browser: MediaSession.ControllerInfo,
         params: MediaLibraryService.LibraryParams?
-    ): ListenableFuture<LibraryResult<MediaItem>> =
-        Futures.immediateFuture(LibraryResult.ofItem(root(), params))
+    ): ListenableFuture<LibraryResult<MediaItem>> {
+        // Android Auto asks for the library root when it connects. Resume only
+        // the player selected most recently in Tothify, never both services.
+        if (browser.packageName == "com.google.android.projection.gearhead") {
+            val lastAudiobookMode = context.getSharedPreferences("cm_settings", Context.MODE_PRIVATE)
+                .getBoolean("last_audiobook_mode", false)
+            if (lastAudiobookMode == audiobooks) onAndroidAutoConnected()
+        }
+        return Futures.immediateFuture(LibraryResult.ofItem(root(), params))
+    }
 
     override fun onGetChildren(
         session: MediaLibraryService.MediaLibrarySession,
