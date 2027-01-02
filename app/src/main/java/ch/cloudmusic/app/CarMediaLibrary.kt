@@ -314,8 +314,13 @@ internal class TothifyCarLibrary(
         if (audiobooks) return null
 
         val all = tracks
+        // The setting is shared with the phone player. When disabled, Android
+        // Auto must stop at the end of the selected album. When enabled, it may
+        // continue through this artist's remaining albums only.
+        val continueArtist = context.getSharedPreferences("cm_settings", Context.MODE_PRIVATE)
+            .getBoolean("continue_artist", false)
         val artist: String
-        val requestedAlbum: String? 
+        val requestedAlbum: String?
         val requestedTrackId: String?
 
         when {
@@ -339,20 +344,29 @@ internal class TothifyCarLibrary(
             }
         }
 
-        val artistTracks = all.filter { it.artist == artist }
+        val albums = all.filter { it.artist == artist }
             .groupBy { it.album }
             .toSortedMap(compareBy(String.CASE_INSENSITIVE_ORDER))
-            .flatMap { (_, albumTracks) -> albumTracks.sortedBy { it.name.lowercase() } }
-        if (artistTracks.isEmpty()) return null
+            .mapValues { (_, albumTracks) -> albumTracks.sortedBy { it.name.lowercase() } }
+        if (albums.isEmpty()) return null
 
-        val start = when {
-            requestedTrackId != null -> artistTracks.indexOfFirst { it.id == requestedTrackId }
-            requestedAlbum != null -> artistTracks.indexOfFirst { it.album == requestedAlbum }
-            else -> 0
+        val firstAlbum = requestedAlbum ?: albums.keys.first()
+        val orderedAlbums = albums.entries.toList()
+        val albumIndex = orderedAlbums.indexOfFirst { it.key == firstAlbum }
+        if (albumIndex < 0) return null
+
+        val selectedAlbumTracks = orderedAlbums[albumIndex].value
+        val trackStart = if (requestedTrackId != null) {
+            selectedAlbumTracks.indexOfFirst { it.id == requestedTrackId }
+        } else 0
+        if (trackStart < 0) return null
+
+        val queueTracks = buildList {
+            addAll(selectedAlbumTracks.drop(trackStart))
+            if (continueArtist) {
+                orderedAlbums.drop(albumIndex + 1).forEach { addAll(it.value) }
+            }
         }
-        if (start < 0) return null
-
-        val queueTracks = artistTracks.drop(start)
         if (queueTracks.isEmpty()) return null
         return queueTracks.map(::playable) to 0
     }
