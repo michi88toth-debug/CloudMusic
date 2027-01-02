@@ -181,8 +181,9 @@ class PlaybackService : MediaLibraryService() {
         val allArtistTracks = continuationTracks.filter { trackArtist(it).equals(artist, true) }
         if (allArtistTracks.isEmpty()) return
         val queuedIds = (0 until p.mediaItemCount).mapTo(HashSet()) { p.getMediaItemAt(it).mediaId }
-        var nextBatch = allArtistTracks.filter { it.id !in queuedIds }.shuffled()
-        if (nextBatch.isEmpty()) nextBatch = allArtistTracks.filter { it.id != current.mediaId }.shuffled()
+        // Add a small batch only; the rolling window is replenished as tracks finish.
+        var nextBatch = allArtistTracks.filter { it.id !in queuedIds }.shuffled().take(5)
+        if (nextBatch.isEmpty()) nextBatch = allArtistTracks.filter { it.id != current.mediaId }.shuffled().take(5)
         if (nextBatch.isEmpty()) return
         p.addMediaItems(nextBatch.map { track ->
             MediaItem.Builder().setMediaId(track.id).setUri(Uri.parse(track.streamUrl))
