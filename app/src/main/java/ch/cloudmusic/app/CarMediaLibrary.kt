@@ -28,6 +28,12 @@ private data class CarTrack(
         return if (parts.size >= 2) parts[parts.size - 2] else parts.firstOrNull().orEmpty().ifBlank { "Unbekannter Interpret" }
     }
     val album: String get() = taggedAlbum.takeIf { it.isNotBlank() } ?: path.substringAfterLast("/")
+    // Audiobook hierarchy comes from the scanned folder path, not unreliable
+    // OneDrive audio tags (which often swap book and volume).
+    private val audiobookFolders: List<String> get() = path.split("/").filter { it.isNotBlank() }
+        .let { parts -> if (parts.firstOrNull()?.equals("Hörbücher", ignoreCase = true) == true) parts.drop(1) else parts }
+    val bookName: String get() = audiobookFolders.getOrNull(0).orEmpty().ifBlank { album }
+    val volumeName: String get() = audiobookFolders.getOrNull(1).orEmpty().ifBlank { artist }
 }
 
 private data class CarResume(val bookKey: String, val trackId: String, val volumeKey: String, val positionMs: Long, val updatedAt: Long)
@@ -60,8 +66,7 @@ internal class TothifyCarLibrary(private val context: Context, private val audio
                 if (trackId.isBlank()) return@mapNotNull null
                 CarResume(item.optString("bookKey"), trackId, item.optString("volumeKey"),
                     item.optLong("positionMs").coerceAtLeast(0L), item.optLong("updatedAt"))
-            }.filter { it.positionMs > 0L }
-                .distinctBy { it.bookKey }
+            }.distinctBy { it.bookKey }
                 .sortedByDescending { it.updatedAt }
         } catch (_: Exception) { emptyList() }
     }
@@ -74,10 +79,11 @@ internal class TothifyCarLibrary(private val context: Context, private val audio
         ).build()
 
     private fun playable(track: CarTrack, resumePosition: Long = 0L): MediaItem {
-        val builder = MediaItem.Builder().setMediaId(track.id).setUri(Uri.parse(track.url)).setMediaMetadata(
-            MediaMetadata.Builder().setTitle(track.title).setArtist(track.artist).setAlbumTitle(track.album)
-                .setIsBrowsable(false).setIsPlayable(true).setMediaType(MediaMetadata.MEDIA_TYPE_MUSIC).build()
-        )
+        val metadata = MediaMetadata.Builder().setTitle(track.title)
+            .setArtist(if (audiobooks) track.volumeName else track.artist)
+            .setAlbumTitle(if (audiobooks) track.bookName else track.album)
+            .setIsBrowsable(false).setIsPlayable(true).setMediaType(MediaMetadata.MEDIA_TYPE_MUSIC).build()
+        val builder = MediaItem.Builder().setMediaId(track.id).setUri(Uri.parse(track.url)).setMediaMetadata(metadata)
         if (resumePosition > 0L) {
             builder.setClippingConfiguration(
                 MediaItem.ClippingConfiguration.Builder().setStartPositionMs(resumePosition).build()
@@ -106,12 +112,12 @@ internal class TothifyCarLibrary(private val context: Context, private val audio
                 }
             }
             if (parentId == "books") {
-                return all.map { it.album }.filter { it.isNotBlank() }.distinct().sortedBy { it.lowercase() }
+                return all.map { it.bookName }.filter { it.isNotBlank() }.distinct().sortedBy { it.lowercase() }
                     .map { folder("book:" + key(it), it) }
             }
             if (parentId.startsWith("book:")) {
                 val book = Uri.decode(parentId.removePrefix("book:"))
-                return all.filter { it.album == book }.map { it.artist }.filter { it.isNotBlank() }
+                return all.filter { it.bookName == book }.map { it.volumeName }.filter { it.isNotBlank() }
                     .distinct().sortedBy { it.lowercase() }
                     .map { folder("volume:" + key(book) + ":" + key(it), it) }
             }
@@ -119,7 +125,7 @@ internal class TothifyCarLibrary(private val context: Context, private val audio
                 val parts = parentId.removePrefix("volume:").split(":", limit = 2)
                 if (parts.size != 2) return emptyList()
                 val book = Uri.decode(parts[0]); val volume = Uri.decode(parts[1])
-                return all.filter { it.album == book && it.artist == volume }
+                return all.filter { it.bookName == book && it.volumeName == volume }
                     .sortedBy { it.name.lowercase() }.map(::playable)
             }
             if (parentId == "folders") return directoryChildren("", all)
@@ -180,7 +186,7 @@ internal class TothifyCarLibrary(private val context: Context, private val audio
         val directories = all.mapNotNull { track ->
             if (parentPath.isNotBlank() && !track.path.startsWith(prefix)) null else {
                 val relative = track.path.removePrefix(prefix)
-                relative.substringBefore("/", "").takeIf { it.isNotBlank() && relative.contains("/") }
+                relative.substringBefore("/").takeIf { it.isNotBlank() && track.path != parentPath }
             }
         }.distinct().sortedBy { it.lowercase() }
         val items = directories.map { name ->
@@ -219,13 +225,13 @@ internal class TothifyCarLibrary(private val context: Context, private val audio
         }
         if (mediaId.startsWith("book:")) {
             val name = Uri.decode(mediaId.removePrefix("book:"))
-            return if (all.any { it.album == name }) folder(mediaId, name) else null
+            return if (all.any { it.bookName == name }) folder(mediaId, name) else null
         }
         if (mediaId.startsWith("volume:")) {
             val parts = mediaId.removePrefix("volume:").split(":", limit = 2)
             if (parts.size != 2) return null
             val book = Uri.decode(parts[0]); val volume = Uri.decode(parts[1])
-            return if (all.any { it.album == book && it.artist == volume }) folder(mediaId, volume) else null
+            return if (all.any { it.bookName == book && it.volumeName == volume }) folder(mediaId, volume) else null
         }
         if (mediaId.startsWith("playlist:")) return folder(mediaId, Uri.decode(mediaId.removePrefix("playlist:")))
         return all.firstOrNull { it.id == mediaId }?.let(::playable)
