@@ -18,3 +18,6 @@ Android Auto media item resolution update 2026-12-30
 
 Android Auto folder browsing, audiobook hierarchy/resume and music artwork metadata fixes
 Commit: 76fa511641290f0f8dd134eb246f8f86a87f5c88
+
+Android Auto Source Error: refresh OneDrive signed stream URL by stable item ID before playback
+Commit: 127e821c2c5d79d73467a043f03fef0a7989b29
