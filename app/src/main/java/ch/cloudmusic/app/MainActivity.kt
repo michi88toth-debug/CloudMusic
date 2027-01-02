@@ -708,7 +708,9 @@ fun PlayerScreen() {
             val sleepPrefsName = if (audiobookMode) "cm_audiobooks" else "cm_sleep"
             val sleepDeadline = ctx.getSharedPreferences(sleepPrefsName, 0).getLong("sleep_deadline", 0L)
             sleepRemainingMs = (sleepDeadline - System.currentTimeMillis()).coerceAtLeast(0L)
-            delay(250)
+            // Keep the expanded progress bar fluid, but avoid four full-screen
+            // Compose updates per second while only the compact player is shown.
+            delay(if (showExpandedPlayer) 250L else 1000L)
         }
     }
 
@@ -869,6 +871,7 @@ fun PlayerScreen() {
             val media = queue.map { track -> MediaItem.Builder().setMediaId(track.id).setUri(offlineUri(track)).setMediaMetadata(MediaMetadata.Builder().setTitle(track.name.substringAfterLast(" · ")).setArtist(artist).setAlbumTitle(album).build()).build() }
             if (controller !== player) return@launch
             stopOtherPlayer(false)
+            player.repeatMode = Player.REPEAT_MODE_OFF
             player.setMediaItems(media, start, 0L)
             player.prepare()
             player.seekTo(start, 0L)
