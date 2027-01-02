@@ -361,11 +361,12 @@ internal class TothifyCarLibrary(
         } else 0
         if (trackStart < 0) return null
 
-        val queueTracks = buildList {
-            addAll(selectedAlbumTracks.drop(trackStart))
-            if (continueArtist) {
-                orderedAlbums.drop(albumIndex + 1).forEach { addAll(it.value) }
-            }
+        val currentAlbumIds = selectedAlbumTracks.map { it.id }.toSet()
+        val queueTracks = selectedAlbumTracks.drop(trackStart).toMutableList()
+        if (continueArtist) {
+            queueTracks.addAll(
+                all.filter { it.artist.equals(artist, true) && it.id !in currentAlbumIds }.shuffled()
+            )
         }
         if (queueTracks.isEmpty()) return null
         return queueTracks.map(::playable) to 0
