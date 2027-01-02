@@ -44,7 +44,6 @@ private class OneDriveUrlRefreshHandler(context: android.content.Context, privat
     // selects the same track later. A permanent itemId -> URL blacklist made
     // every subsequent manual retry fail immediately in both players.
     private val refreshingIds = mutableSetOf<String>()
-    private val lastRefreshAttemptAt = mutableMapOf<String, Long>()
     private val listener = object : Player.Listener {
         override fun onPlayerError(error: PlaybackException) {
             val item = player.currentMediaItem ?: return
@@ -52,30 +51,38 @@ private class OneDriveUrlRefreshHandler(context: android.content.Context, privat
             val index = player.currentMediaItemIndex
             val position = player.currentPosition.coerceAtLeast(0L)
             val wasPlaying = player.playWhenReady
-            val now = android.os.SystemClock.elapsedRealtime()
             if (!refreshingIds.add(itemId)) return
-            val lastAttempt = lastRefreshAttemptAt[itemId]
-            // Avoid subtracting Long.MIN_VALUE: that overflows and blocks the
-            // very first refresh attempt for every track.
-            if (lastAttempt != null && now - lastAttempt < 2_000L) {
-                refreshingIds.remove(itemId)
-                return
-            }
-            lastRefreshAttemptAt[itemId] = now
             scope.launch {
                 try {
-                    val freshUrl = withContext(Dispatchers.IO) {
-                        OneDriveClient(appContext).refreshStreamUrl(itemId)
+                    // OneDrive can intermittently reject a download URL or a
+                    // refresh request. Retry with a short backoff instead of
+                    // leaving the selected track permanently in STATE_IDLE.
+                    var lastError: Exception? = null
+                    for (attempt in 0 until 3) {
+                        if (attempt > 0) kotlinx.coroutines.delay(700L * attempt)
+                        if (player.currentMediaItem?.mediaId != itemId ||
+                            player.currentMediaItemIndex != index) return@launch
+                        try {
+                            val freshUrl = withContext(Dispatchers.IO) {
+                                OneDriveClient(appContext).refreshStreamUrl(itemId)
+                            }
+                            if (player.currentMediaItem?.mediaId != itemId ||
+                                player.currentMediaItemIndex != index) return@launch
+                            val refreshedItem = item.buildUpon().setUri(Uri.parse(freshUrl)).build()
+                            player.replaceMediaItem(index, refreshedItem)
+                            player.seekTo(index, position)
+                            player.prepare()
+                            player.playWhenReady = wasPlaying
+                            if (wasPlaying) player.play() else player.pause()
+                            lastError = null
+                            break
+                        } catch (e: Exception) {
+                            lastError = e
+                        }
                     }
-                    if (player.currentMediaItem?.mediaId != itemId || player.currentMediaItemIndex != index) return@launch
-                    val refreshedItem = item.buildUpon().setUri(Uri.parse(freshUrl)).build()
-                    player.replaceMediaItem(index, refreshedItem)
-                    player.seekTo(index, position)
-                    player.prepare()
-                    player.playWhenReady = wasPlaying
-                    if (wasPlaying) player.play() else player.pause()
-                } catch (_: Exception) {
-                    // Keep the queue and position intact; a later user retry may refresh again.
+                    // Keep the queue intact. The next explicit play attempt can
+                    // trigger another refresh; no failed item is blacklisted.
+                    lastError?.let { android.util.Log.w("TothifyPlayback", "OneDrive-URL konnte nach drei Versuchen nicht erneuert werden", it) }
                 } finally {
                     refreshingIds.remove(itemId)
                 }
