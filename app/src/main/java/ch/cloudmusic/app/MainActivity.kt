@@ -1040,15 +1040,17 @@ fun PlayerScreen() {
         title = { Text("Einstellungen") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Column(Modifier.weight(1f)) {
-                        Text("Interpret weiterspielen")
-                        Text("Nach Album oder Titel weitere Songs dieses Interpreten zufällig abspielen.", style = MaterialTheme.typography.bodySmall, color = Color.Gray)
+                if (!audiobookMode) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Column(Modifier.weight(1f)) {
+                            Text("Interpret weiterspielen")
+                            Text("Nach Album oder Titel weitere Songs dieses Interpreten zufällig abspielen.", style = MaterialTheme.typography.bodySmall, color = Color.Gray)
+                        }
+                        Switch(checked = continueArtist, onCheckedChange = {
+                            continueArtist = it
+                            ctx.getSharedPreferences("cm_settings", 0).edit().putBoolean("continue_artist", it).apply()
+                        })
                     }
-                    Switch(checked = continueArtist, onCheckedChange = {
-                        continueArtist = it
-                        ctx.getSharedPreferences("cm_settings", 0).edit().putBoolean("continue_artist", it).apply()
-                    })
                 }
                 OutlinedButton(onClick = { showBackupMenu = true }, modifier = Modifier.fillMaxWidth()) { Text("Datensicherung") }
                 OutlinedButton(onClick = {
