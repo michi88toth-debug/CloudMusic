@@ -224,7 +224,7 @@ class OneDriveClient(private val context: Context) {
                             tracks.add(CloudTrack(
                                 id = id,
                                 name = "$folderPath · $name",
-                                streamUrl = stream,
+                                streamUrl = "https://graph.microsoft.com/v1.0/me/drive/items/$id/content",
                                 artist = (audio?.optString("albumArtist").orEmpty().takeUnless { it == "null" }.orEmpty().ifBlank { audio?.optString("artist").orEmpty().takeUnless { it == "null" }.orEmpty() }),
                                 album = audio?.optString("album").orEmpty().takeUnless { it == "null" }.orEmpty(),
                                 title = audio?.optString("title").orEmpty().takeUnless { it == "null" }.orEmpty()
