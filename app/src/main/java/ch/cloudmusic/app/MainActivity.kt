@@ -670,7 +670,14 @@ fun PlayerScreen() {
                 val rawPosition = if (active.playbackState == Player.STATE_ENDED && duration > 0L) {
                     duration
                 } else active.currentPosition.coerceAtLeast(0L)
-                val position = if (duration > 0L) rawPosition.coerceAtMost(duration) else rawPosition
+                val position = if (duration > 0L) {
+                    // Do not display a completed chapter while ExoPlayer is still
+                    // playing its final audio buffer. The last second is held until
+                    // the real STATE_ENDED event (or the next chapter transition).
+                    val visibleEnd = if (audiobookMode && active.playbackState != Player.STATE_ENDED && duration > 1000L)
+                        duration - 1000L else duration
+                    rawPosition.coerceAtMost(visibleEnd)
+                } else rawPosition
                 if (audiobookMode) {
                     audiobookDurationMs = duration
                     audiobookPositionMs = position
@@ -719,8 +726,13 @@ fun PlayerScreen() {
                             .takeIf { it > 0L }
                     } else null
                     val duration = windowDuration ?: active.duration.takeIf { it > 0L } ?: 0L
-                    val position = active.currentPosition.coerceAtLeast(0L)
-                        .let { if (duration > 0L) it.coerceAtMost(duration) else it }
+                    val position = active.currentPosition.coerceAtLeast(0L).let {
+                        if (duration > 0L) {
+                            val visibleEnd = if (audiobookMode && active.playbackState != Player.STATE_ENDED && duration > 1000L)
+                                duration - 1000L else duration
+                            it.coerceAtMost(visibleEnd)
+                        } else it
+                    }
                     if (audiobookMode) {
                         audiobookDurationMs = duration
                         audiobookPositionMs = position
