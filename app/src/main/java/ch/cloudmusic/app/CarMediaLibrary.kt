@@ -387,6 +387,9 @@ internal class TothifyCarLibrary(
             val musicQueue = if (!audiobooks) expandedMusicQueue(selectedId)?.first else null
             val expanded = audiobookQueue ?: musicQueue
             if (expanded != null) {
+                // This is a finite album/artist queue: never loop it after the
+                // final randomly selected track in Android Auto.
+                mediaSession.player.repeatMode = Player.REPEAT_MODE_OFF
                 return Futures.transform(
                     onAddMediaItems(mediaSession, controller, expanded),
                     { resolved ->
