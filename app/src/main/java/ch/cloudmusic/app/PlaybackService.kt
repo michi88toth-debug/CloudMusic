@@ -111,7 +111,14 @@ private class PersistentPlayerState(context: android.content.Context, prefsName:
                 val item = player.getMediaItemAt(i)
                 val uri = item.localConfiguration?.uri ?: continue
                 val m = item.mediaMetadata
-                queue.put(JSONObject().put("id", item.mediaId).put("uri", uri.toString()).put("title", m.title?.toString() ?: "").put("artist", m.artist?.toString() ?: "").put("album", m.albumTitle?.toString() ?: ""))
+                queue.put(JSONObject()
+                    .put("id", item.mediaId)
+                    .put("uri", uri.toString())
+                    .put("title", m.title?.toString() ?: "")
+                    .put("artist", m.artist?.toString() ?: "")
+                    .put("album", m.albumTitle?.toString() ?: "")
+                    .put("continuation", m.extras?.getBoolean("tothify_continuation", false) == true)
+                    .put("manual_queue", m.extras?.getBoolean("tothify_manual_queue", false) == true))
             }
             prefs.edit().putString("saved_queue", queue.toString()).putInt("saved_index", player.currentMediaItemIndex.coerceAtLeast(0)).putLong("saved_position", player.currentPosition.coerceAtLeast(0L)).putBoolean("saved_shuffle", player.shuffleModeEnabled).putInt("saved_repeat", player.repeatMode).apply()
         } catch (_: Exception) { }
@@ -124,7 +131,11 @@ private class PersistentPlayerState(context: android.content.Context, prefsName:
             val items = (0 until queue.length()).mapNotNull { i ->
                 val item = queue.getJSONObject(i)
                 val rawUri = item.optString("uri").takeIf { it.isNotBlank() } ?: return@mapNotNull null
-                val metadata = MediaMetadata.Builder().setTitle(item.optString("title")).setArtist(item.optString("artist")).setAlbumTitle(item.optString("album")).build()
+                val extras = android.os.Bundle().apply {
+                    putBoolean("tothify_continuation", item.optBoolean("continuation", false))
+                    putBoolean("tothify_manual_queue", item.optBoolean("manual_queue", false))
+                }
+                val metadata = MediaMetadata.Builder().setTitle(item.optString("title")).setArtist(item.optString("artist")).setAlbumTitle(item.optString("album")).setExtras(extras).build()
                 MediaItem.Builder().setMediaId(item.optString("id")).setUri(Uri.parse(rawUri)).setMediaMetadata(metadata).build()
             }
             if (items.isEmpty()) return
@@ -176,7 +187,12 @@ class PlaybackService : MediaLibraryService() {
         val artist = current.mediaMetadata.artist?.toString()?.trim().orEmpty()
         if (artist.isBlank()) return
         for (i in 0 until p.mediaItemCount) {
-            if (!p.getMediaItemAt(i).mediaMetadata.artist?.toString().orEmpty().equals(artist, true)) return
+            val queuedItem = p.getMediaItemAt(i)
+            val queuedArtist = queuedItem.mediaMetadata.artist?.toString().orEmpty()
+            val isManualQueueEntry = queuedItem.mediaMetadata.extras?.getBoolean("tothify_manual_queue", false) == true
+            // A manually queued song may come from another artist. It must not
+            // disable the original artist's rolling continuation queue.
+            if (!queuedArtist.equals(artist, true) && !isManualQueueEntry) return
         }
         val allArtistTracks = continuationTracks.filter { trackArtist(it).equals(artist, true) }
         if (allArtistTracks.isEmpty()) return
