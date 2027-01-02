@@ -15,3 +15,6 @@ async-folder-match-20261230
 
 async-folder-match-fix2-20261230
 Android Auto media item resolution update 2026-12-30
+
+Android Auto folder browsing, audiobook hierarchy/resume and music artwork metadata fixes
+Commit: 76fa511641290f0f8dd134eb246f8f86a87f5c88
