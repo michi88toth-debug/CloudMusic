@@ -265,15 +265,36 @@ internal class TothifyCarLibrary(
                         else -> requested.mediaId
                     }
                     if (resolved.localConfiguration == null || stableId.isBlank()) resolved
-                    else try {
-                        val freshUrl = kotlinx.coroutines.runBlocking {
-                            OneDriveClient(context).refreshStreamUrl(stableId)
+                    else {
+                        // Do not hand Android Auto a possibly expired cached
+                        // download URL after a failed first Graph request.
+                        // Resolve it before playback, with bounded retries and
+                        // backoff, for both music and audiobook services.
+                        var freshUrl: String? = null
+                        var lastError: Exception? = null
+                        for (attempt in 0 until 4) {
+                            if (attempt > 0) kotlinx.coroutines.delay(600L * attempt)
+                            try {
+                                freshUrl = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                                    OneDriveClient(context).refreshStreamUrl(stableId)
+                                }
+                                if (!freshUrl.isNullOrBlank()) break
+                            } catch (e: Exception) {
+                                lastError = e
+                            }
                         }
-                        resolved.buildUpon().setUri(Uri.parse(freshUrl)).build()
-                    } catch (_: Exception) {
-                        // Preserve the resolved item so the player error
-                        // listener can retry URL refresh during playback.
-                        resolved
+                        if (!freshUrl.isNullOrBlank()) {
+                            resolved.buildUpon().setUri(Uri.parse(freshUrl)).build()
+                        } else {
+                            android.util.Log.w(
+                                "TothifyCarLibrary",
+                                "Android-Auto-URL konnte vor Wiedergabestart nicht erneuert werden (ID=$stableId)",
+                                lastError
+                            )
+                            // Keep the item and stable ID intact; the player's
+                            // error listener can make a further refresh attempt.
+                            resolved
+                        }
                     }
                 })
             } catch (_: Exception) { future.set(mediaItems) }
