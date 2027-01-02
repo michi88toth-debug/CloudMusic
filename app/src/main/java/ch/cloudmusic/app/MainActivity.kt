@@ -2726,8 +2726,23 @@ fun PlayerScreen() {
                                     // the visible window moves and the next item appears automatically.
                                     val currentQueueIndex = queuePlayer?.currentMediaItemIndex ?: -1
                                     val queueIndices = if (!audiobookMode && queuePlayer != null) {
-                                        val firstUpcoming = (currentQueueIndex + 1).coerceAtLeast(0)
-                                        (firstUpcoming until minOf(queueCount, firstUpcoming + 5)).toList()
+                                        val timeline = queuePlayer.currentTimeline
+                                        val indices = mutableListOf<Int>()
+                                        if (!timeline.isEmpty && currentQueueIndex in 0 until queueCount &&
+                                            queuePlayer.repeatMode != Player.REPEAT_MODE_ONE) {
+                                            var nextIndex = timeline.getNextWindowIndex(
+                                                currentQueueIndex, queuePlayer.repeatMode, queuePlayer.shuffleModeEnabled
+                                            )
+                                            while (nextIndex != androidx.media3.common.C.INDEX_UNSET &&
+                                                nextIndex in 0 until queueCount &&
+                                                nextIndex !in indices && indices.size < 5) {
+                                                indices.add(nextIndex)
+                                                nextIndex = timeline.getNextWindowIndex(
+                                                    nextIndex, queuePlayer.repeatMode, queuePlayer.shuffleModeEnabled
+                                                )
+                                            }
+                                        }
+                                        indices
                                     } else (0 until queueCount).toList()
                                     Spacer(Modifier.height(8.dp))
                                     Row(Modifier.fillMaxWidth(), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
