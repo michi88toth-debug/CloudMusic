@@ -262,6 +262,7 @@ fun PlayerScreen() {
     var audiobookPositionMs by remember { mutableLongStateOf(0L) }
     var audiobookDurationMs by remember { mutableLongStateOf(0L) }
     var isPlaying by remember { mutableStateOf(false) }
+    var queueVersion by remember { mutableIntStateOf(0) }
     var shuffleEnabled by remember { mutableStateOf(false) }
     var repeatMode by remember { mutableStateOf(0) }
     var selectedArtist by remember { mutableStateOf<String?>(null) }
@@ -693,7 +694,14 @@ fun PlayerScreen() {
                 }
                 override fun onRepeatModeChanged(repeatModeNow: Int) { repeatMode = repeatModeNow }
                 override fun onMediaMetadataChanged(mediaMetadata: MediaMetadata) { syncMetadata() }
-                override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) { syncMetadata() }
+                override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+                    queueVersion++
+                    syncMetadata()
+                }
+                override fun onTimelineChanged(timeline: androidx.media3.common.Timeline, reason: Int) {
+                    queueVersion++
+                    syncMetadata()
+                }
                 override fun onPlaybackStateChanged(playbackState: Int) { syncMetadata() }
                 override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
                     status = "Wiedergabe fehlgeschlagen: ${error.errorCodeName}"
@@ -2592,7 +2600,20 @@ fun PlayerScreen() {
                                     )
                                     val queuePlayer = if (audiobookMode) audiobookController else controller
                                     val queueCount = queuePlayer?.currentTimeline?.windowCount ?: 0
-                                    val queueIndices = if (!audiobookMode && singleTrackDisplay) listOf(queuePlayer?.currentMediaItemIndex ?: 0) else (0 until queueCount).toList()
+                                    // Search-started tracks normally show only the selected
+                                    // item. If artist continuation has added upcoming tracks,
+                                    // expose the queue so its separate "Nächste Titel" section
+                                    // is visible in the expanded player.
+                                    val hasContinuationItems = !audiobookMode && queuePlayer != null &&
+                                        (0 until queueCount).any { index ->
+                                            queuePlayer.currentTimeline.getWindow(index, androidx.media3.common.Timeline.Window())
+                                                .mediaItem.mediaMetadata.extras?.getBoolean("tothify_continuation", false) == true
+                                        }
+                                    val queueIndices = if (!audiobookMode && singleTrackDisplay && !hasContinuationItems)
+                                        listOf(queuePlayer?.currentMediaItemIndex ?: 0)
+                                    else (0 until queueCount).toList()
+                                    @Suppress("UNUSED_EXPRESSION")
+                                    queueVersion
                                     Spacer(Modifier.height(8.dp))
                                     Row(Modifier.fillMaxWidth(), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                                         Text(formatPlaybackTime(playerPositionMs), color = Color.LightGray, fontSize = 12.sp)
