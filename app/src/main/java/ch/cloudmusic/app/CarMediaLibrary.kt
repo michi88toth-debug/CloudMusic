@@ -4,6 +4,7 @@ import kotlinx.coroutines.runBlocking
 
 import android.content.Context
 import android.net.Uri
+import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.util.UnstableApi
@@ -13,6 +14,7 @@ import androidx.media3.session.MediaSession
 import com.google.common.collect.ImmutableList
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
+import com.google.common.util.concurrent.MoreExecutors
 import com.google.common.util.concurrent.SettableFuture
 import java.util.concurrent.Executors
 import org.json.JSONArray
@@ -245,6 +247,98 @@ internal class TothifyCarLibrary(
         }
         if (mediaId.startsWith("playlist:")) return folder(mediaId, Uri.decode(mediaId.removePrefix("playlist:")))
         return all.firstOrNull { it.id == mediaId }?.let(::playable)
+    }
+
+    /**
+     * Android Auto sends a single browsed artist, album or track as a playlist
+     * selection. Expand that selection to a bounded artist queue so playback
+     * advances across that artist's albums, but never into another artist.
+     * This is intentionally Android-Auto-only; the phone player's queue is
+     * left untouched.
+     */
+    private fun expandedMusicQueue(mediaId: String): Pair<List<MediaItem>, Int>? {
+        if (audiobooks) return null
+
+        val all = tracks
+        val artist: String
+        val requestedAlbum: String? 
+        val requestedTrackId: String?
+
+        when {
+            mediaId.startsWith("artist:") -> {
+                artist = Uri.decode(mediaId.removePrefix("artist:"))
+                requestedAlbum = null
+                requestedTrackId = null
+            }
+            mediaId.startsWith("album:") -> {
+                val parts = mediaId.removePrefix("album:").split(":", limit = 2)
+                if (parts.size != 2) return null
+                artist = Uri.decode(parts[0])
+                requestedAlbum = Uri.decode(parts[1])
+                requestedTrackId = null
+            }
+            else -> {
+                val selected = all.firstOrNull { it.id == mediaId } ?: return null
+                artist = selected.artist
+                requestedAlbum = selected.album
+                requestedTrackId = selected.id
+            }
+        }
+
+        val artistTracks = all.filter { it.artist == artist }
+            .groupBy { it.album }
+            .toSortedMap(compareBy(String.CASE_INSENSITIVE_ORDER))
+            .flatMap { (_, albumTracks) -> albumTracks.sortedBy { it.name.lowercase() } }
+        if (artistTracks.isEmpty()) return null
+
+        val start = when {
+            requestedTrackId != null -> artistTracks.indexOfFirst { it.id == requestedTrackId }
+            requestedAlbum != null -> artistTracks.indexOfFirst { it.album == requestedAlbum }
+            else -> 0
+        }
+        if (start < 0) return null
+
+        val queueTracks = artistTracks.drop(start)
+        if (queueTracks.isEmpty()) return null
+        return queueTracks.map(::playable) to 0
+    }
+
+    @OptIn(UnstableApi::class)
+    override fun onSetMediaItems(
+        mediaSession: MediaSession,
+        controller: MediaSession.ControllerInfo,
+        mediaItems: List<MediaItem>,
+        startIndex: Int,
+        startPositionMs: Long
+    ): ListenableFuture<MediaSession.MediaItemsWithStartPosition> {
+        if (controller.packageName == "com.google.android.projection.gearhead" &&
+            !audiobooks && mediaItems.size == 1) {
+            val expanded = expandedMusicQueue(mediaItems[0].mediaId)
+            if (expanded != null) {
+                val (queue, _) = expanded
+                return Futures.transform(
+                    onAddMediaItems(mediaSession, controller, queue),
+                    { resolved ->
+                        MediaSession.MediaItemsWithStartPosition(
+                            ImmutableList.copyOf(resolved), 0, startPositionMs
+                        )
+                    },
+                    MoreExecutors.directExecutor()
+                )
+            }
+        }
+
+        return Futures.transform(
+            onAddMediaItems(mediaSession, controller, mediaItems),
+            { resolved ->
+                val safeIndex = if (startIndex == C.INDEX_UNSET) C.INDEX_UNSET
+                    else startIndex.coerceIn(0, (resolved.size - 1).coerceAtLeast(0))
+                MediaSession.MediaItemsWithStartPosition(
+                    ImmutableList.copyOf(resolved), safeIndex, startPositionMs
+                )
+            },
+            MoreExecutors.directExecutor()
+        )
     }
 
     override fun onAddMediaItems(
