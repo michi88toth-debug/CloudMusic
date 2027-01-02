@@ -178,8 +178,11 @@ class PlaybackService : MediaLibraryService() {
         // Keep the next playlist item ready before the current track ends.
         p.setPreloadConfiguration(ExoPlayer.PreloadConfiguration(20_000_000L))
         player = p
-        persistentState = PersistentPlayerState(this, "cm_music_player_state", p)
+        // Attach the refresh listener before restoring the persisted queue:
+        // restore() prepares the previous item and may immediately hit an
+        // expired OneDrive URL, including on Android Auto service startup.
         urlRefreshHandler = OneDriveUrlRefreshHandler(this, p)
+        persistentState = PersistentPlayerState(this, "cm_music_player_state", p)
         session = MediaLibrarySession.Builder(this, p, TothifyCarLibrary(this, audiobooks = false) {
             // PersistentPlayerState has already restored the last queue and
             // exact position. Android Auto's root request is the resume signal.
