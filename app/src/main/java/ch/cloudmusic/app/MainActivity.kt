@@ -2934,7 +2934,7 @@ fun PlayerScreen() {
                                                             modifier = Modifier.weight(1f),
                                                             style = MaterialTheme.typography.bodyMedium
                                                         )
-                                                        if (isCurrent) Icon(Icons.Default.VolumeUp, null, tint = Color(0xFF1ED760), modifier = Modifier.size(18.dp))
+                                                        if (isCurrent) Icon(Icons.Default.PlayArrow, null, tint = Color(0xFF1ED760), modifier = Modifier.size(18.dp))
                                                     }
                                                 }
                                             }
