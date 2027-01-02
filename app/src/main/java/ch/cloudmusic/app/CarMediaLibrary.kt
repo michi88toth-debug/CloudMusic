@@ -72,9 +72,11 @@ internal class TothifyCarLibrary(private val context: Context, private val audio
     }
 
     private fun key(value: String): String = Uri.encode(value)
-    private fun folder(id: String, title: String): MediaItem =
+    private fun folder(id: String, title: String, artwork: java.io.File? = null): MediaItem =
         MediaItem.Builder().setMediaId(id).setMediaMetadata(
-            MediaMetadata.Builder().setTitle(title).setIsBrowsable(true).setIsPlayable(false)
+            MediaMetadata.Builder().setTitle(title)
+                .setArtworkUri(artwork?.takeIf { it.isFile }?.let { Uri.fromFile(it) })
+                .setIsBrowsable(true).setIsPlayable(false)
                 .setMediaType(MediaMetadata.MEDIA_TYPE_FOLDER_MIXED).build()
         ).build()
 
@@ -82,6 +84,8 @@ internal class TothifyCarLibrary(private val context: Context, private val audio
         val metadata = MediaMetadata.Builder().setTitle(track.title)
             .setArtist(if (audiobooks) track.volumeName else track.artist)
             .setAlbumTitle(if (audiobooks) track.bookName else track.album)
+            .setArtworkUri(if (audiobooks) null else ArtworkManager(context).albumFile(track.artist, track.album)
+                .takeIf { it.isFile }?.let { Uri.fromFile(it) })
             .setIsBrowsable(false).setIsPlayable(true).setMediaType(MediaMetadata.MEDIA_TYPE_MUSIC).build()
         val builder = MediaItem.Builder().setMediaId(track.id).setUri(Uri.parse(track.url)).setMediaMetadata(metadata)
         if (resumePosition > 0L) {
@@ -139,7 +143,7 @@ internal class TothifyCarLibrary(private val context: Context, private val audio
             folder("playlists", "Playlists")
         )
         if (parentId == "artists") return all.map { it.artist }.filter { it.isNotBlank() }.distinct().sortedBy { it.lowercase() }
-            .map { folder("artist:" + key(it), it) }
+            .map { folder("artist:" + key(it), it, ArtworkManager(context).artistFile(it)) }
         if (parentId == "folders") return directoryChildren("", all)
         if (parentId.startsWith("dir:")) return directoryChildren(Uri.decode(parentId.removePrefix("dir:")), all)
         if (parentId == "playlists") {
@@ -155,7 +159,7 @@ internal class TothifyCarLibrary(private val context: Context, private val audio
         if (parentId.startsWith("artist:")) {
             val artist = Uri.decode(parentId.removePrefix("artist:"))
             return all.filter { it.artist == artist }.map { it.album }.filter { it.isNotBlank() }.distinct().sortedBy { it.lowercase() }
-                .map { folder("album:" + key(artist) + ":" + key(it), it) }
+                .map { folder("album:" + key(artist) + ":" + key(it), it, ArtworkManager(context).albumFile(artist, it)) }
         }
         if (parentId.startsWith("album:")) {
             val parts = parentId.removePrefix("album:").split(":", limit = 2)
@@ -215,13 +219,13 @@ internal class TothifyCarLibrary(private val context: Context, private val audio
         if (mediaId.startsWith("dir:")) return folder(mediaId, Uri.decode(mediaId.removePrefix("dir:")).substringAfterLast("/"))
         if (mediaId.startsWith("artist:")) {
             val name = Uri.decode(mediaId.removePrefix("artist:"))
-            return if (all.any { it.artist == name }) folder(mediaId, name) else null
+            return if (all.any { it.artist == name }) folder(mediaId, name, ArtworkManager(context).artistFile(name)) else null
         }
         if (mediaId.startsWith("album:")) {
             val parts = mediaId.removePrefix("album:").split(":", limit = 2)
             if (parts.size != 2) return null
             val artist = Uri.decode(parts[0]); val album = Uri.decode(parts[1])
-            return if (all.any { it.artist == artist && it.album == album }) folder(mediaId, album) else null
+            return if (all.any { it.artist == artist && it.album == album }) folder(mediaId, album, ArtworkManager(context).albumFile(artist, album)) else null
         }
         if (mediaId.startsWith("book:")) {
             val name = Uri.decode(mediaId.removePrefix("book:"))
