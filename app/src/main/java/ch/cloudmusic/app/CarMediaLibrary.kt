@@ -250,10 +250,10 @@ internal class TothifyCarLibrary(
     }
 
     /**
-     * Expand an Android Auto audiobook selection only within its own book.
-     * A selected book starts at its first volume; a volume starts at that
-     * volume; a track starts at that track. Resume entries retain their saved
-     * listening position and then continue through the remaining book.
+     * Android Auto audiobook playback is limited to the selected volume.
+     * Selecting a book only opens its volume list; the next volume is never
+     * appended automatically. A resume entry starts at its saved position
+     * and continues only to the end of that same volume.
      */
     private fun expandedAudiobookQueue(mediaId: String): List<MediaItem>? {
         if (!audiobooks) return null
@@ -273,8 +273,7 @@ internal class TothifyCarLibrary(
                 selectedVolume = selectedTrack.volumeName
                 resumePosition = resume.positionMs
             }
-            mediaId.startsWith("book:") ->
-                selectedBook = Uri.decode(mediaId.removePrefix("book:"))
+            mediaId.startsWith("book:") -> return null
             mediaId.startsWith("volume:") -> {
                 val parts = mediaId.removePrefix("volume:").split(":", limit = 2)
                 if (parts.size != 2) return null
@@ -289,20 +288,17 @@ internal class TothifyCarLibrary(
         }
 
         val book = selectedBook ?: return null
-        val bookTracks = all.filter { it.bookName == book }
-            .groupBy { it.volumeName }
-            .toSortedMap(compareBy(String.CASE_INSENSITIVE_ORDER))
-            .flatMap { (_, volumeTracks) -> volumeTracks.sortedBy { it.name.lowercase() } }
-        if (bookTracks.isEmpty()) return null
+        val volume = selectedVolume ?: return null
+        val volumeTracks = all.filter { it.bookName == book && it.volumeName == volume }
+            .sortedBy { it.name.lowercase() }
+        if (volumeTracks.isEmpty()) return null
 
-        val start = when {
-            selectedTrack != null -> bookTracks.indexOfFirst { it.id == selectedTrack.id }
-            selectedVolume != null -> bookTracks.indexOfFirst { it.volumeName == selectedVolume }
-            else -> 0
-        }
+        val start = if (selectedTrack != null) {
+            volumeTracks.indexOfFirst { it.id == selectedTrack.id }
+        } else 0
         if (start < 0) return null
 
-        return bookTracks.drop(start).mapIndexed { index, track ->
+        return volumeTracks.drop(start).mapIndexed { index, track ->
             playable(track, if (index == 0) resumePosition else 0L)
         }
     }
