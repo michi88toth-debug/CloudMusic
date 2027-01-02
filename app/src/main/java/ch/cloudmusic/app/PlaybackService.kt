@@ -165,7 +165,13 @@ class PlaybackService : MediaLibraryService() {
     private fun maybeExtendArtistQueue() {
         val p = player ?: return
         if (!getSharedPreferences("cm_settings", MODE_PRIVATE).getBoolean("continue_artist", false)) return
-        if (p.mediaItemCount == 0 || p.currentMediaItemIndex < 0 || p.mediaItemCount - p.currentMediaItemIndex > 3) return
+        if (p.mediaItemCount == 0 || p.currentMediaItemIndex < 0) return
+        // Keep a rolling queue window so an all-evening session cannot grow
+        // the in-memory queue or the persisted queue snapshot without bound.
+        if (p.currentMediaItemIndex > 30) {
+            p.removeMediaItems(0, p.currentMediaItemIndex - 10)
+        }
+        if (p.mediaItemCount - p.currentMediaItemIndex > 3) return
         val current = p.currentMediaItem ?: return
         val artist = current.mediaMetadata.artist?.toString()?.trim().orEmpty()
         if (artist.isBlank()) return
